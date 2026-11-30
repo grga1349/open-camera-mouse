@@ -61,8 +61,8 @@ reading it top to bottom is the critical path. Sections, in this order:
 3. **Plan:** phases in execution order (`## Phase A — …`), each a stretch of work that ends
    at a checkpoint the user can see (a device run, a slice of fixes, the release). Inside a
    phase, items appear in the order they will be done. Priority is per item, not per phase.
-   An `[i]` item sits in the phase where its owed check happens.
-4. **Done:** one line per `[x]`, `[-]` item (outcome, where the evidence lives: test name,
+   An `[ ] i` item sits in the phase where its owed check happens.
+4. **Done:** one line per `[x]` and `[x] -` item (outcome, where the evidence lives: test name,
    ADR, doc). Details live in tests, ADRs and git, not here.
 5. **Leftovers**, last.
 
@@ -89,19 +89,24 @@ release instead), so renumbering breaks nothing outside the roadmap and handoff.
 
 ## Status
 
-The checkbox marker is the status; the text says why. No status anywhere else.
+The checkbox and its status label are the status; the text says why. No status anywhere
+else. Only `[ ]` and `[x]` render as checkboxes in Markdown previews, so every other status
+is a ticked or unticked checkbox followed by a one-character code label (ADR-0025 amendment
+2026-11-30): unticked while work or a check remains, ticked once the item is closed.
 
 | Marker | Status | The line must say |
 |---|---|---|
 | `[ ]` | open (ready when its `Needs` are met) | — |
-| `[~]` | in progress | what is done and what remains |
-| `[?]` | blocked | on what: `Q3`, `device: Windows`, `needs A7`, an external fact |
-| `[i]` | implemented, verification owed | what is verified and what is owed (`owed: macOS device`) |
+| `[ ] ~` | in progress | what is done and what remains |
+| `[ ] ?` | blocked | on what: `Q3`, `device: Windows`, `needs A7`, an external fact |
+| `[ ] i` | implemented, verification owed | what is verified and what is owed (`owed: macOS device`) |
 | `[x]` | done | — (all mandatory acceptance criteria met) |
-| `[>]` | deferred | where it went: `→ Leftovers`, `→ docs/ROADMAP.md App 1` |
-| `[-]` | dropped | why, and who decided |
+| `[x] >` | deferred | where it went: `→ Leftovers`, `→ docs/ROADMAP.md App 1` |
+| `[x] -` | dropped | why, and who decided |
 
-`[i]` when the check can run and waits on someone (e.g. the user's device run); `[?] device: X`
+Written as ``- [ ] `i` **A1 …**`` (the label in backticks).
+
+`[ ] i` when the check can run and waits on someone (e.g. the user's device run); `[ ] ? device: X`
 only when no X device or environment is available.
 
 Verification is reported per level: **automated** (tests and gates locally, CI on macOS,
@@ -131,11 +136,11 @@ without ceremony:
 
 | The user says | Operation |
 |---|---|
-| "Skip this for now", "Move this to leftovers" | `[>]`, entry in Leftovers |
+| "Skip this for now", "Move this to leftovers" | `[x] >`, entry in Leftovers |
 | "This is less important" / "now a release blocker" | change the priority; re-order; blockers per the user |
-| "We cannot test this right now" | split the check into its own item: `[?] device: …`, or `[>]` if not release-critical |
-| "Drop this entirely" | `[-]` with the reason; keep evidence that a permanent doc needs |
-| "Put this on the future roadmap" | `[>] → docs/ROADMAP.md`, entry written there now |
+| "We cannot test this right now" | split the check into its own item: `[ ] ? device: …`, or `[x] >` if not release-critical |
+| "Drop this entirely" | `[x] -` with the reason; keep evidence that a permanent doc needs |
+| "Put this on the future roadmap" | `[x] > → docs/ROADMAP.md`, entry written there now |
 | "Do the important part now, the rest later" | split by id; the remainder to Leftovers |
 
 Ask only when the instruction is unclear or conflicts with a mandatory requirement (say
@@ -173,9 +178,9 @@ ADRs or permanent docs, not only into the temporary roadmap.
 
 ## Reconciliation and cleanup
 
-Before an initiative or release is declared complete, list every item that is not `[x]`
-(open, blocked, `[i]`, `[~]`, Leftovers) and propose one disposition each: **complete now**;
-**reactivate as blocker**; **transfer** to `docs/ROADMAP.md`; **accept as known limitation**
+Before an initiative or release is declared complete, list every item that is not done
+(anything but a plain `[x]`: open, blocked, `[ ] i`, `[ ] ~`, Leftovers) and propose one
+disposition each: **complete now**; **reactivate as blocker**; **transfer** to `docs/ROADMAP.md`; **accept as known limitation**
 (documented in README/`TESTING.md`/an ADR); **drop as obsolete**. Base it on priority, risk,
 effort, dependencies, verification and requirements. The user approves the release-scope
 decisions; nothing is implemented from Leftovers without approval. Before deleting the
@@ -191,8 +196,8 @@ an item; **verification** (gates run with results; checks owed); **waiting on th
 (decisions by id, device runs); blockers. Rewrite it at each checkpoint (`h`), with the
 roadmap in sync. Keep a short note of the last session or two; fold older sessions away,
 moving any unique evidence into its roadmap item or a permanent doc. The resume point lives
-under `## Resume here` (the heading `rhmo` reads). It never points at a `[?]`, `[>]` or `[-]`
-item; if the user asks for deferred work, reactivate it first (`[>]` → `[ ]`, noting who and
+under `## Resume here` (the heading `rhmo` reads). It never points at a `[ ] ?`, `[x] >` or `[x] -`
+item; if the user asks for deferred work, reactivate it first (`[x] >` → `[ ]`, noting who and
 when).
 
 ## `docs/ROADMAP.md`

@@ -56,3 +56,10 @@ decision rows. A rearranged plan is renumbered in plan order (`A1`, `A2`, `B1`â€
 roadmap ids. Touches: `.agents/PLANNING.md`, the `engineering-planning` skill,
 `docs/COMMANDS.md` (`rhmo` takes the next item in plan order).
 
+## Amendment 2026-11-30 (user): markers render as checkboxes
+
+Markdown previews render only `[ ]` and `[x]` as checkboxes; `[~]`, `[?]`, `[i]`, `[>]` and
+`[-]` showed as plain text. Every item now has a real checkbox, with any other status as a
+code label after it: unticked while work or a check remains (`[ ] ~`, `[ ] ?`, `[ ] i`),
+ticked once closed (`[x] >`, `[x] -`); plain `[ ]` is open and plain `[x]` done. Same
+statuses and meanings. Touches: `.agents/PLANNING.md`, the active roadmap.

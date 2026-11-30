@@ -59,7 +59,7 @@ cross-crate or device-dependent change needs this whole skill.
 ## Decisions
 
 - Product (default, hotkey, visual direction, behaviour change, release scope): a `Q`-row in
-  the roadmap with options and your recommendation; the dependent items are `[?]`.
+  the roadmap with options and your recommendation; the dependent items are `[ ] ?`.
 - Architecture (new crate or dependency, crate boundary, cross-layer change): an ADR before
   the code (`rust-architecture`); a changed default amends the ADR that owns it.
 - Detail an implementer can settle: decide it, or say it is theirs.

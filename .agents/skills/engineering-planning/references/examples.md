@@ -12,8 +12,8 @@ Plan for the v0.4.2 release on `fix/v0.4.2`. Resume state: [`V0.4.2_HANDOFF.md`]
 Both files are deleted before the merge, after reconciliation (`.agents/PLANNING.md`).
 Source: the user's brief of 2026-12-01 (symptoms and leads, not diagnoses).
 
-Legend: `[ ]` open · `[~]` in progress · `[?]` blocked · `[i]` implemented, verification owed ·
-`[x]` done · `[>]` deferred · `[-]` dropped
+Legend: `[ ]` open · `[ ] ~` in progress · `[ ] ?` blocked · `[ ] i` implemented, verification
+owed · `[x]` done · `[x] >` deferred · `[x] -` dropped
 
 ## Rules for this release
 - No merge, tag or release without the user's yes. No Windows device here: CI only.
@@ -24,11 +24,11 @@ Legend: `[ ]` open · `[~]` in progress · `[?]` blocked · `[i]` implemented, v
 | Q1 | May a dwell click on the preview re-select the target? (a) never (b) not under camera control. Rec.: (b) | A3 | |
 
 ## Phase A — Clicking under camera control
-- [i] **A1 A gain change keeps the cursor where it is** (P0) — owed: A3
+- [ ] `i` **A1 A gain change keeps the cursor where it is** (P0) — owed: A3
 - [ ] **A2 Dwell never fires during a physical-button drag** (P0) …
 - [ ] **A3 macOS user run** (P0): physical press-drag on both speed sliders (A1); hold a
       button still mid-drag (A2). Accept: … Verify: user, macOS, physical button and dwell
-- [?] **A4 No re-select from a camera-driven click** (P0) — Q1
+- [ ] `?` **A4 No re-select from a camera-driven click** (P0) — Q1
 
 ## Phase B — Windows packaging
 - [ ] **B1 No console window in release builds** (P2) …
@@ -43,7 +43,7 @@ Legend: `[ ]` open · `[~]` in progress · `[?]` blocked · `[i]` implemented, v
 ## Non-trivial work item
 
 ```markdown
-- [~] **A1 A gain change keeps the cursor where it is** (P0; S1, likely S4)
+- [ ] `~` **A1 A gain change keeps the cursor where it is** (P0; S1, likely S4)
       Needs: —. Evidence: `map_raw_scaled` scales offset around the desktop centre; traced,
       not yet a failing test.
       Accept: changing gain_x/gain_y under camera control moves the cursor by < 1 px; dragging
@@ -57,7 +57,7 @@ Legend: `[ ]` open · `[~]` in progress · `[?]` blocked · `[i]` implemented, v
 ## Leftovers entry
 
 ```markdown
-- [>] **Windows camera moves are invisible to raw-input apps** (was B3, from Phase B, P2)
+- [x] `>` **Windows camera moves are invisible to raw-input apps** (was B3, from Phase B, P2)
       Reason: needs a Windows device and a CAD app; none available (user, 2026-12-03).
       Done: cause traced (`SetCursorPos` makes no raw-input motion); unit test of the
       `SendInput` event builder. Remaining: switch the adapter, device check.
@@ -70,10 +70,10 @@ Legend: `[ ]` open · `[~]` in progress · `[?]` blocked · `[i]` implemented, v
 ```markdown
 | Item | State | Proposal | Why |
 |---|---|---|---|
-| A2 | `[i]` owed macOS device | complete now | 5-min user check; P0 |
+| A2 | `[ ] i` owed macOS device | complete now | 5-min user check; P0 |
 | B1 | `[ ]` | reactivate as blocker | console window on every Windows launch |
 | raw moves | Leftovers | transfer → ROADMAP App 1 | no device; not a regression |
-| C2 | `[?] device: Linux` | accept as known limitation | README "untested on Linux" |
+| C2 | `[ ] ? device: Linux` | accept as known limitation | README "untested on Linux" |
 | C4 | `[ ]` | drop as obsolete | superseded by A1 |
 Needs your decision: B1 (blocker?), C2 (limitation wording).
 Before deletion: Q1 → ADR-0006 amendment; A1 evidence lives in its test.
@@ -96,7 +96,7 @@ Plan and statuses: [`V0.4.2_ROADMAP.md`](V0.4.2_ROADMAP.md). Rewrite at every ch
 
 ## Verification
 - Last gates (session 4): fmt, clippy clean; tests app-core, pointer-core passed. CI green.
-- Owed: device runs per item (`[i]` in the roadmap). Not run: Windows, Linux (CI only).
+- Owed: device runs per item (`[ ] i` in the roadmap). Not run: Windows, Linux (CI only).
 
 ## Last session (4, 2026-12-04)
 A1 fixed with the rig test (failed before); A4 blocked on Q1. Models: main Opus,
