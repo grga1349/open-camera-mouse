@@ -6,6 +6,7 @@
 //! sends commands and paints snapshots. Hotkeys are drained in `App::logic` (main thread).
 
 mod app;
+mod click_split;
 mod engine;
 mod icons;
 mod input_log;
@@ -50,6 +51,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             // Here, on the event-loop (main) thread, as macOS and Windows require.
+            click_split::install(&cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             let hotkeys = GlobalHotkeys::register(move || ctx.request_repaint());
             let lines = Hotkey::ALL.map(|k| app::hotkey_line(k, hotkeys.status(k)));

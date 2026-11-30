@@ -2,7 +2,8 @@
 //! device (v0.4.1: a physical-button click on an Options slider while the camera drives the
 //! cursor set the gain to 60, macOS, 2026-11-25). Off unless `OCM_INPUT=1`; one stderr line per
 //! pointer, button, focus or leave event, with the window it reached and the gain after the
-//! pass.
+//! pass. Logged after `click_split`: a press and release batched by the OS show up in
+//! consecutive passes.
 
 use std::sync::OnceLock;
 use std::time::Instant;

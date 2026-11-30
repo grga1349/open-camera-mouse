@@ -40,11 +40,13 @@ h.step();                                  // queue is empty -> one pass with bo
 h.run_steps(3);
 ```
 
+With OCM's `click_split` plugin installed on the harness (as `app_tests.rs` does), that pass
+gets the press only and the release comes in the next `step()`.
+
 Measured on 0.37.0 with an `egui::Slider` (scratch crate, 2026-11-25): queued `event()` pair ->
 value set; `input_mut` pair -> value unchanged; with a `Sense::click` region -> clicked once.
-A test that expects a slider to move on a same-pass click will fail today; write it as a
-regression test only once the product decision on slider tap semantics is made (AGENTS.md:
-ask before changing behaviour).
+OCM's regression test `a_click_on_a_slider_rail_sets_the_value_there_in_one_pass_or_two` fails
+without `click_split` (20 vs 15) and passes with it.
 
 ## Queries and actions
 

@@ -63,13 +63,15 @@ a slider ignores a click whose press and release arrive in one frame. `egui_kitt
 scratch crate): queued events -> slider value moved; one `RawInput` with both events -> value
 unchanged; button clicked in both. Details, source lines and how to test it:
 `references/input-and-interaction.md`. Relevant to dwell clicks, which inject press+release
-back to back.
+back to back. OCM's answer (v0.4.1 A2): the `click_split` egui plugin
+(`apps/desktop/src/click_split.rs`) moves a same-pass release to the window's next pass, so
+widgets stay stock; tests install it on their harness and take one extra `step()`.
 
 ## References (load on demand)
 
 - `references/input-and-interaction.md` - pass anatomy, `interaction.rs` walk-through,
-  press+release in one pass, Sense table, hover suppression, focus, why OCM's same-pass slider
-  test does not test the same pass, sliders and `slider_row`.
+  press+release in one pass, Sense table, hover suppression, focus, `click_split`, sliders and
+  `slider_row`.
 - `references/kittest.md` - Harness, event delivery, the same-pass recipe, queries, accessibility
   check, DPI, what kittest cannot see (real windows, OS, timing).
 

@@ -148,6 +148,7 @@ fn tracking_window_sized(sh: Shell, size: Vec2) -> Harness<'static, Shell> {
     let mut h = Harness::builder()
         .with_size(size)
         .build_ui_state(|ui, sh: &mut Shell| tracking_ui(ui, sh), sh);
+    crate::click_split::install(&h.ctx);
     h.run_steps(4);
     h
 }
@@ -165,6 +166,7 @@ fn options_window_sized(mut sh: Shell, size: Vec2) -> Harness<'static, Shell> {
         },
         sh,
     );
+    crate::click_split::install(&h.ctx);
     h.run_steps(4);
     h
 }
@@ -1021,8 +1023,10 @@ fn click_speed_slider_rail(h: &mut Harness<'_, Shell>, same_pass: bool) {
         modifiers: egui::Modifiers::NONE,
     };
     if same_pass {
-        // Harness::event runs a separate pass per event. Batch both in the next RawInput.
+        // Harness::event runs a separate pass per event. Batch both in the next RawInput;
+        // the release then reaches egui in the pass after (`click_split`).
         h.input_mut().events.extend([button(true), button(false)]);
+        h.step();
         h.step();
     } else {
         h.event(button(true));

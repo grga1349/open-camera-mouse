@@ -47,6 +47,16 @@ the UI layer only if it is an interaction fix (e.g. a widget that senses click+d
 reading `pointer.interact_pos()` on `clicked`); changing slider semantics is user-visible:
 ask first, measure with the same-pass test in `kittest.md`.
 
+OCM's fix (v0.4.1 A2) is in the input, not the widget: the `click_split` egui `Plugin`
+(`apps/desktop/src/click_split.rs`) holds back, per viewport, a release whose press came in
+the same `RawInput` (and every event after it) and gives it to that viewport's next pass. Three
+widget-level attempts (click sense on the slider; a separate click target; a same-id
+click/drag widget) broke quick drags, keyboard focus or Escape. Plugin, not
+`eframe::App::raw_input_hook`: eframe 0.37 skips the app hook for immediate viewports
+(Options), while `Context::begin_pass` runs plugin input hooks for every pass. Consequence:
+`OCM_INPUT` logs the split stream, so a device log no longer shows whether the OS batched a
+press and release.
+
 ## Sense
 
 | Constructor | Click | Drag | Focusable | Notes |
@@ -94,6 +104,7 @@ slider writing only on `response.changed()` semantics and test with a held point
 Method: `systematic-debugging`; OS/winit side (no log line, capture, synthetic events):
 `desktop-input`. egui-specific checks:
 
-1. Was press+release in one pass and the widget `Sense::drag`-only? (above)
+1. Was press+release in one pass and the widget `Sense::drag`-only? (above; `click_split`
+   now splits such pairs, so check it is installed on that context)
 2. Was the widget disabled, covered by another layer, or at a different rect last pass?
 3. Did the id change between passes (label text includes a value)?
