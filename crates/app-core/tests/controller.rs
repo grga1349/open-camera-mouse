@@ -1262,6 +1262,86 @@ fn dwell_never_fires_in_handover_or_when_lost() {
     assert!(clicks(&all).is_empty());
 }
 
+/// Frames of a still scene for `us`; returns the time (`r.now`) of every dwell click.
+fn click_times(r: &mut Rig, us: u64, seed: u32) -> Vec<u64> {
+    let end = r.now + us;
+    let mut at = Vec::new();
+    while r.now < end {
+        let s = r.frame(0.0, 0.0, seed);
+        if !clicks(&s).is_empty() {
+            at.push(r.now);
+        }
+    }
+    at
+}
+
+/// Repeat dwell, pinned by the clock (A10; Q5 = keep, ADR-0006 amendment 2026-11-25): held
+/// still under camera control, the first click comes one dwell time after control returned,
+/// then one every dwell time, for as long as the head stays still. Each period is the dwell
+/// rounded up to a whole frame (31 frames, 1.033 s at 30 fps): the next dwell starts at the
+/// click's frame.
+#[test]
+fn held_still_the_dwell_repeats_on_the_dwell_clock() {
+    let mut r = Rig::tracking_with(with_dwell());
+    let armed = r.now;
+    let at = click_times(&mut r, 5_250_000, SCENE);
+    assert_eq!(at.len(), 5, "{at:?}");
+    assert!(
+        (armed + 1_000_000..=armed + 1_000_000 + 2 * FRAME_US).contains(&at[0]),
+        "first click one dwell after {armed}: {at:?}"
+    );
+    for w in at.windows(2) {
+        assert!(
+            (1_000_000..=1_000_000 + FRAME_US).contains(&(w[1] - w[0])),
+            "{at:?}"
+        );
+    }
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+}
+
+/// A10: a loss mid-dwell fires nothing, while lost or on the resume frame; recovery re-arms
+/// a full dwell from control coming back, and the repeat continues after it (R-K1, R-K2).
+#[test]
+fn a_loss_mid_dwell_does_not_click_and_recovery_re_arms_the_dwell() {
+    let mut r = Rig::tracking_with(with_dwell());
+    // One click, then lost 0.8 s into the next dwell.
+    assert_eq!(
+        click_times(&mut r, 1_000_000 + 2 * FRAME_US, SCENE).len(),
+        1
+    );
+    assert!(click_times(&mut r, 800_000, SCENE).is_empty());
+    let s = r.occlude();
+    assert!(clicks(&s).is_empty());
+    assert_eq!(r.c.view(r.now).dwell_progress, None);
+    // Lost for 1.5 s: longer than a dwell, still no click.
+    assert!(click_times(&mut r, 1_500_000, OCCLUDER).is_empty());
+    assert_eq!(r.c.view(r.now).dwell_progress, None);
+
+    // Back in place: the third consecutive find resumes, control returns at once.
+    let mut resumed = None;
+    for _ in 0..3 {
+        let s = r.frame(0.0, 0.0, SCENE);
+        assert!(clicks(&s).is_empty(), "no click on resuming");
+        if r.c.state() == AppState::Tracking {
+            resumed = Some(r.now);
+        }
+    }
+    let resumed = resumed.expect("resumed on the third find");
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+
+    // Nothing of the dwell before the loss carries over: a full dwell, then the repeat.
+    let at = click_times(&mut r, 2_200_000, SCENE);
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!(
+        (resumed + 1_000_000..=resumed + 1_000_000 + 2 * FRAME_US).contains(&at[0]),
+        "a full dwell after resuming at {resumed}: {at:?}"
+    );
+    assert!(
+        (1_000_000..=1_000_000 + FRAME_US).contains(&(at[1] - at[0])),
+        "{at:?}"
+    );
+}
+
 #[test]
 fn dwell_does_not_click_when_pointer_permission_is_denied() {
     let mut r = Rig::tracking_with(with_dwell());

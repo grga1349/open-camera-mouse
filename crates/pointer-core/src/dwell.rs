@@ -172,6 +172,43 @@ mod tests {
         assert!(clicks.is_empty(), "{clicks:?}");
     }
 
+    /// R-K2 + repeat (ADR-0006 amendment 2026-11-25, Q5 = keep): a loss mid-dwell, and one
+    /// mid-repeat after a click, fire nothing; on recovery the dwell re-arms from the first
+    /// eligible sample, a full dwell time, then repeats every dwell time again.
+    #[test]
+    fn a_loss_mid_dwell_re_arms_a_full_dwell_on_recovery() {
+        let still = |_| Point2::new(500.0, 500.0);
+        // First 30 fps sample at or after `t`: where the dwell re-arms.
+        let back_at = |t: u64| t.div_ceil(33_333) * 33_333;
+
+        // Lost 0.8–1.5 s, before the first click.
+        let mut d = Dwell::default();
+        let elig = |t: u64| !(800_000..1_500_000).contains(&t);
+        let clicks = run(&mut d, 0, 3_700_000, still, elig);
+        let back = back_at(1_500_000);
+        assert_eq!(clicks.len(), 2, "{clicks:?}");
+        assert!(
+            (back + 1_000_000..back + 1_040_000).contains(&clicks[0]),
+            "a full dwell after recovery at {back}: {clicks:?}"
+        );
+        assert!(
+            (1_000_000..1_070_000).contains(&(clicks[1] - clicks[0])),
+            "repeats every dwell time again: {clicks:?}"
+        );
+
+        // Lost 1.5–1.9 s, after the first click (~1 s) and before its repeat (~2 s).
+        let mut d = Dwell::default();
+        let elig = |t: u64| !(1_500_000..1_900_000).contains(&t);
+        let clicks = run(&mut d, 0, 3_100_000, still, elig);
+        let back = back_at(1_900_000);
+        assert_eq!(clicks.len(), 2, "{clicks:?}");
+        assert!((1_000_000..1_040_000).contains(&clicks[0]), "{clicks:?}");
+        assert!(
+            (back + 1_000_000..back + 1_040_000).contains(&clicks[1]),
+            "no repeat across the loss; a full dwell after recovery at {back}: {clicks:?}"
+        );
+    }
+
     #[test]
     fn progress_reports_the_running_dwell() {
         let mut d = Dwell::default();
