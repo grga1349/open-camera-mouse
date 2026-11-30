@@ -1342,6 +1342,50 @@ fn a_loss_mid_dwell_does_not_click_and_recovery_re_arms_the_dwell() {
     );
 }
 
+/// A7 (R-K2, ADR-0012 amendment 2026-11-30): while the user holds a physical button (a mouth
+/// switch mid-drag), dwell never clicks, however long the head rests; the camera keeps
+/// control (no handover); one full dwell time after the release, dwell clicks again.
+#[test]
+fn dwell_never_fires_while_a_physical_button_is_held() {
+    let mut r = Rig::tracking_with(with_dwell());
+    // 0.8 s into a dwell, the user presses and holds the button for 3.5 s, head still. The
+    // engine reports the cursor (where the camera put it) and the button before every frame.
+    assert!(click_times(&mut r, 800_000, SCENE).is_empty());
+    let mut cursor = r.frame(0.0, 0.0, SCENE).pointer_target();
+    let end = r.now + 3_500_000;
+    while r.now < end {
+        r.input(Input::PointerObserved(cursor));
+        r.input(Input::ButtonsObserved(Some(true)));
+        let s = r.frame(0.0, 0.0, SCENE);
+        cursor = s.pointer_target().or(cursor);
+        assert!(
+            clicks(&s).is_empty(),
+            "a dwell click while held at {}",
+            r.now
+        );
+        assert_eq!(r.c.pointer_owner(), PointerOwner::Camera, "no handover");
+        assert_eq!(r.c.view(r.now).dwell_progress, None);
+    }
+
+    // Released: nothing carries over from before the press, a full dwell, then the repeat.
+    r.input(Input::ButtonsObserved(Some(false)));
+    let released = r.now;
+    let at = click_times(&mut r, 2_200_000, SCENE);
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!(
+        (released + 1_000_000..=released + 1_000_000 + 2 * FRAME_US).contains(&at[0]),
+        "a full dwell after the release at {released}: {at:?}"
+    );
+}
+
+/// Platforms that can't tell (`None`) behave as before: dwell runs.
+#[test]
+fn an_unknown_button_state_does_not_stop_dwell() {
+    let mut r = Rig::tracking_with(with_dwell());
+    r.input(Input::ButtonsObserved(None));
+    assert_eq!(click_times(&mut r, 1_100_000, SCENE).len(), 1);
+}
+
 #[test]
 fn dwell_does_not_click_when_pointer_permission_is_denied() {
     let mut r = Rig::tracking_with(with_dwell());

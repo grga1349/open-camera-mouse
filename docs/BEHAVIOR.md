@@ -41,7 +41,9 @@ that owns it.
 - **R-K1** Dwell fires where the cursor is after the dwell time inside the radius; held still,
   it fires again every dwell time; leaving the radius starts a new dwell (ADR-0006
   amendment 2026-11-25).
-- **R-K2** No dwell click while the target is lost or the camera doesn't own the pointer.
+- **R-K2** No dwell click while the target is lost, the camera doesn't own the pointer, or the
+  user holds a physical mouse button; dwell restarts one full dwell time after the release
+  (ADR-0012 amendment 2026-11-30).
 
 ## Lifecycle (`app-core`)
 

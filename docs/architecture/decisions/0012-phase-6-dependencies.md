@@ -224,3 +224,43 @@ default media-key layout; document in D7 QA / Phase 8 help).
   fix is that API through `windows-sys` (already a candidate), not `directories`.
 - Saving on change is wired with the Options window (D6). D2 loads at startup and shows the
   notice in the skeleton window.
+
+## Amendment 2026-11-30 (v0.4.1 A7) — the pointer port reports a held physical button
+
+Context: power users click with a real button (a mouth switch, a mouse) while the camera
+drives the cursor, e.g. to drag in CAD. Dwell knew nothing of it: held still mid-drag for one
+dwell time, it posted down + up, the up ended the user's drag and the real release arrived
+orphaned (code trace; macOS device check 2026-11-30: dwell is not paused while a button is
+held).
+
+Decision:
+- `PointerSink` gains `buttons_held() -> Option<bool>`: whether the user holds any mouse
+  button (left, right, middle); `None` where the platform can't tell. Cheap, read every
+  frame next to `position()`. macOS: `CGEventSource::button_state(HIDSystemState, …)`;
+  Windows: `GetAsyncKeyState`, one call each for `VK_LBUTTON`, `VK_RBUTTON` and `VK_MBUTTON`
+  (physical buttons, so a left/right swap doesn't matter); X11: the `QueryPointer`
+  button mask (buttons 1–3). No new crate or feature.
+- **The adapter's own click never reads as held.** Whether the OS state includes posted
+  events is open (spike A3, run in A11), and a click is posted as down + up within one call,
+  so the state may lag behind it. The adapter therefore ignores a held reading for
+  `ECHO_WINDOW_US` (100 ms) after its own click (`geometry::user_held`, pure, all OS). A real
+  press in that window counts from the first reading after the window (up to 100 ms plus a
+  frame late), and dwell has just restarted then anyway: this is safe only while the shortest
+  dwell time (0.25 s) stays well above 100 ms plus a frame. It holds whether or not the OS
+  state includes posted events.
+- `click` reads the state again just before posting and posts no down + up while a button is
+  held: the frame's reading is a few ms old by then (A7 review).
+- Limits: only buttons 1–3 (left, right, middle) are read; a switch mapped to X1/X2 or a
+  higher button isn't seen. macOS reads the HID system state: whether it shows buttons that
+  other software posts (switch interfaces, remappers) is open (A11 probe, against
+  `CombinedSessionState`).
+- The runtime feeds it to the controller as `Input::ButtonsObserved` right after
+  `Input::PointerObserved`, before the frame. Like that observation, it doesn't fire due
+  deadlines first.
+- The controller treats a held button like any other ineligible spell (R-K2): no dwell click,
+  the dwell resets, and it restarts one full dwell time after the release. Handover is
+  unchanged (it reacts to the cursor, not to buttons), so a drag driven by the head doesn't
+  hand control to the mouse.
+
+Not checked here: the A3 probe and the drag on device (A11, macOS), Windows (E6) and X11
+(CI only).

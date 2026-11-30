@@ -109,6 +109,12 @@ Written as ``- [ ] `i` **A1 …**`` (the label in backticks).
 `[ ] i` when the check can run and waits on someone (e.g. the user's device run); `[ ] ? device: X`
 only when no X device or environment is available.
 
+**Batched device checks** (user, 2026-11-30): device checks are done in the phase's run item
+(e.g. A11, E6) unless the user asks for one per item. An item whose code, tests and local
+gates passed (plus review where required) is then marked `[x]` done as it lands, and its
+device check is listed on that run item; the run item stays open until it is run. A failed
+step there reopens the item it covers; a red CI reopens the item too.
+
 Verification is reported per level: **automated** (tests and gates locally, CI on macOS,
 Windows, Linux); **device** per OS (named); **input** (physical button vs. synthetic or
 dwell); **camera** (built-in vs. external). Passing tests are not a device check, CI on

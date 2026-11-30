@@ -74,6 +74,7 @@ terminal.
 | 20 | **`.app`** pointer permission granted to the app itself | Same as row 5 |
 | 21 | Reduce Motion on | Known gap: the Searching animation ignores it (open item) |
 | 22 | **`.app`** update / rebuild, relaunch | No new camera prompt or permission card |
+| 23 | Dwell on, camera in control: press and hold a physical button (or switch) in a paint app, drag with the head, rest longer than the dwell time, release | One continuous stroke; no dwell click while held; camera keeps control; next dwell click one dwell time after the release (A7) |
 
 Last full run: macOS arm64, rows 1–20 and 22 pass (2026-11-15 dev build, 2026-11-19 `.app`).
 Windows and Linux: never run on a device.

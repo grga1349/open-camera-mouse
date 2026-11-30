@@ -10,12 +10,13 @@ use app_core::ports::{Desktop, DesktopRect, Point2, PointerAccess, PointerError,
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{
-    BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _, MOTION_NOTIFY_EVENT, Window,
+    BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _, KeyButMask, MOTION_NOTIFY_EVENT,
+    Window,
 };
 use x11rb::protocol::xtest::{self, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 
-use super::geometry::{Echo, bounding, finite, snap};
+use super::geometry::{Echo, bounding, finite, snap, user_held};
 use super::is_wayland;
 
 /// X11 button 1 = left.
@@ -31,6 +32,8 @@ pub struct SystemPointer {
     primary: Option<usize>,
     echo: Echo,
     epoch: Instant,
+    /// When `click` last sent (for [`user_held`]).
+    last_click_us: Option<u64>,
 }
 
 fn backend(e: impl std::fmt::Display) -> PointerError {
@@ -66,6 +69,7 @@ impl SystemPointer {
             primary: None,
             echo: Echo::default(),
             epoch: Instant::now(),
+            last_click_us: None,
         };
         (me.displays, me.primary) = me.monitors()?;
         Ok(me)
@@ -179,6 +183,11 @@ impl PointerSink for SystemPointer {
 
     fn click(&mut self, p: Point2) -> Result<(), PointerError> {
         let at = self.move_inner(p)?;
+        // A press since the frame's reading (A7): a down + up now would end the user's drag.
+        if self.buttons_held() == Some(true) {
+            return Ok(());
+        }
+        self.last_click_us = Some(self.now_us());
         self.fake(BUTTON_PRESS_EVENT, LEFT_BUTTON, at)?;
         self.fake(BUTTON_RELEASE_EVENT, LEFT_BUTTON, at)?;
         self.conn.flush().map_err(backend)
@@ -187,6 +196,13 @@ impl PointerSink for SystemPointer {
     fn position(&self) -> Option<Point2> {
         self.raw_position()
             .map(|p| self.echo.report(p, self.now_us()))
+    }
+
+    fn buttons_held(&self) -> Option<bool> {
+        let reply = self.conn.query_pointer(self.root).ok()?.reply().ok()?;
+        let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;
+        let down = u16::from(reply.mask) & u16::from(buttons) != 0;
+        Some(user_held(down, self.last_click_us, self.now_us()))
     }
 
     fn desktop(&mut self) -> Result<Desktop, PointerError> {

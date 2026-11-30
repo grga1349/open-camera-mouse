@@ -18,12 +18,13 @@ use windows_sys::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEINPUT, SendInput, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
 use windows_sys::core::BOOL;
 
-use super::geometry::{Echo, bounding, finite, snap};
+use super::geometry::{Echo, bounding, finite, snap, user_held};
 
 /// The Windows [`PointerSink`].
 #[derive(Debug)]
@@ -31,6 +32,8 @@ pub struct SystemPointer {
     displays: Vec<DesktopRect>,
     echo: Echo,
     epoch: Instant,
+    /// When `click` last sent (for [`user_held`]).
+    last_click_us: Option<u64>,
 }
 
 impl SystemPointer {
@@ -39,6 +42,7 @@ impl SystemPointer {
             displays: monitors()?,
             echo: Echo::default(),
             epoch: Instant::now(),
+            last_click_us: None,
         })
     }
 
@@ -114,6 +118,11 @@ impl PointerSink for SystemPointer {
 
     fn click(&mut self, p: Point2) -> Result<(), PointerError> {
         self.move_inner(p)?;
+        // A press since the frame's reading (A7): a down + up now would end the user's drag.
+        if self.buttons_held() == Some(true) {
+            return Ok(());
+        }
+        self.last_click_us = Some(self.now_us());
         let inputs = [
             mouse_input(MOUSEEVENTF_LEFTDOWN),
             mouse_input(MOUSEEVENTF_LEFTUP),
@@ -140,6 +149,17 @@ impl PointerSink for SystemPointer {
 
     fn position(&self) -> Option<Point2> {
         Self::raw_position().map(|p| self.echo.report(p, self.now_us()))
+    }
+
+    fn buttons_held(&self) -> Option<bool> {
+        // The physical buttons (GetAsyncKeyState ignores the left/right swap); the high bit
+        // is set while one is down.
+        let down = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(|vk| {
+            // SAFETY: a value argument only.
+            let state = unsafe { GetAsyncKeyState(i32::from(vk)) };
+            state < 0
+        });
+        Some(user_held(down, self.last_click_us, self.now_us()))
     }
 
     fn desktop(&mut self) -> Result<Desktop, PointerError> {

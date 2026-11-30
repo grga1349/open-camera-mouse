@@ -132,6 +132,10 @@ pub enum Input {
     /// The OS cursor position, observed after the previous `MovePointer` was applied. `None`
     /// if the platform can't report it (no handover detection then).
     PointerObserved(Option<Point2>),
+    /// Whether the user holds a physical mouse button (never the adapter's own click), read
+    /// with the cursor position. `None` if the platform can't tell (dwell then runs as
+    /// before). Held, dwell doesn't click (R-K2, ADR-0012 amendment 2026-11-30).
+    ButtonsObserved(Option<bool>),
     /// Result of a pointer-permission check.
     PointerAccess(PointerAccess),
     /// A `MovePointer` effect failed.
@@ -294,6 +298,8 @@ pub struct Controller {
     /// Steady-zone radius in camera px of head movement ([`STEADY_ZONE_CAM_PX`]).
     steady_cam_px: f32,
     dwell: Dwell,
+    /// The user holds a physical mouse button (`Input::ButtonsObserved`): no dwell (R-K2).
+    buttons_held: bool,
     capture: Option<CaptureFormat>,
     error: Option<String>,
 }
@@ -390,6 +396,7 @@ impl Controller {
             steady: SteadyZone::default(),
             steady_cam_px: STEADY_ZONE_CAM_PX,
             dwell: Dwell::default(),
+            buttons_held: false,
             capture: None,
             error: None,
         })
@@ -480,7 +487,7 @@ impl Controller {
         // An observation was taken before anything this call commands: firing a due takeover
         // first would compare it with the takeover's own move and hand control straight back
         // to the mouse. Deadlines still fire after it, below.
-        if !matches!(input, Input::PointerObserved(_)) {
+        if !matches!(input, Input::PointerObserved(_) | Input::ButtonsObserved(_)) {
             self.fire_deadlines(now_us, &mut step);
         }
         match input {
@@ -495,6 +502,12 @@ impl Controller {
             }
             Input::CameraFailed(e) => self.on_camera_failed(e, &mut step),
             Input::PointerObserved(p) => self.on_pointer_observed(p, now_us),
+            Input::ButtonsObserved(held) => {
+                self.buttons_held = held == Some(true);
+                if self.buttons_held {
+                    self.dwell.reset();
+                }
+            }
             Input::PointerAccess(a) => self.access = a,
             Input::PointerFailed(e) => {
                 match e {
@@ -602,6 +615,7 @@ impl Controller {
             _ => None,
         };
         let dwell_progress = (self.settings.dwell.enabled
+            && !self.buttons_held
             && self.state == AppState::Tracking
             && self.pointer_owner() == PointerOwner::Camera)
             .then(|| self.dwell.progress(now_us, &dwell_params(&self.settings)))
@@ -1092,6 +1106,11 @@ impl Controller {
         self.steady.reset_to(cursor);
         self.move_pointer(cursor, step);
         if !self.settings.dwell.enabled {
+            return;
+        }
+        if self.buttons_held {
+            // A physical button is down (a drag): a dwell click's up would end it (A7).
+            self.dwell.reset();
             return;
         }
         let params = dwell_params(&self.settings);

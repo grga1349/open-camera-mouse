@@ -601,7 +601,10 @@ impl<C: CameraLink> Engine<C> {
     fn observe(&mut self, t: u64) {
         if let Some(p) = &self.pointer {
             let at = p.position();
+            let held = p.buttons_held();
             self.input(Input::PointerObserved(at), t);
+            // A physical button held (a drag with a mouth switch): no dwell click (A7).
+            self.input(Input::ButtonsObserved(held), t);
         }
     }
 

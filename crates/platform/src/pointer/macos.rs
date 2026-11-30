@@ -17,7 +17,7 @@ use objc2_core_graphics::{
     CGPreflightPostEventAccess, CGRequestPostEventAccess,
 };
 
-use super::geometry::{Echo, bounding, finite, snap};
+use super::geometry::{Echo, bounding, finite, snap, user_held};
 
 /// System Settings → Privacy & Security → Accessibility.
 const ACCESSIBILITY_SETTINGS_URL: &str =
@@ -32,6 +32,8 @@ pub struct SystemPointer {
     displays: Vec<DesktopRect>,
     echo: Echo,
     epoch: Instant,
+    /// When `click` last posted (for [`user_held`]).
+    last_click_us: Option<u64>,
 }
 
 impl SystemPointer {
@@ -45,6 +47,7 @@ impl SystemPointer {
             displays: active_displays()?.0,
             echo: Echo::default(),
             epoch: Instant::now(),
+            last_click_us: None,
         })
     }
 
@@ -193,12 +196,26 @@ impl PointerSink for SystemPointer {
             return Err(PointerError::PermissionDenied);
         }
         let at = self.move_inner(p)?;
+        // A press since the frame's reading (A7): a down + up now would end the user's drag.
+        if self.buttons_held() == Some(true) {
+            return Ok(());
+        }
+        self.last_click_us = Some(self.now_us());
         self.post(CGEventType::LeftMouseDown, at)?;
         self.post(CGEventType::LeftMouseUp, at)
     }
 
     fn position(&self) -> Option<Point2> {
         Self::raw_position().map(|p| self.echo.report(p, self.now_us()))
+    }
+
+    fn buttons_held(&self) -> Option<bool> {
+        let (left, right, other) = held_buttons();
+        Some(user_held(
+            left || right || other,
+            self.last_click_us,
+            self.now_us(),
+        ))
     }
 
     fn desktop(&mut self) -> Result<Desktop, PointerError> {

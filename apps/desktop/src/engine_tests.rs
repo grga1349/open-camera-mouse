@@ -30,6 +30,8 @@ struct PointerState {
     moves: Vec<Point2>,
     clicks: Vec<Point2>,
     access_checks: usize,
+    /// What `buttons_held` reports.
+    held: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +45,7 @@ impl FakePointer {
             moves: Vec::new(),
             clicks: Vec::new(),
             access_checks: 0,
+            held: Some(false),
         })))
     }
 }
@@ -71,6 +74,10 @@ impl PointerSink for FakePointer {
 
     fn position(&self) -> Option<Point2> {
         Some(self.0.borrow().cursor)
+    }
+
+    fn buttons_held(&self) -> Option<bool> {
+        self.0.borrow().held
     }
 
     fn desktop(&mut self) -> Result<Desktop, PointerError> {
@@ -344,6 +351,29 @@ fn dwell_clicks_once_where_the_cursor_rests() {
     assert!(close(clicks[0], r.cursor(), 1.0));
     r.pump_for(dwell_us / 2);
     assert_eq!(r.ptr.0.borrow().clicks.len(), 1, "fires once");
+}
+
+/// A7: the engine passes the held button to the controller, so a drag with a physical button
+/// gets no dwell click however long the head rests, and the camera keeps the pointer; dwell
+/// clicks again one dwell time after the release.
+#[test]
+fn no_dwell_click_while_a_physical_button_is_held() {
+    let mut settings = Settings::default();
+    settings.dwell.enabled = true;
+    let mut r = Rig::tracking(PointerAccess::Granted, settings);
+    let dwell_us = (f64::from(r.engine.controller().settings().dwell.dwell_s) * 1e6) as u64;
+    r.ptr.0.borrow_mut().held = Some(true);
+    r.pump_for(3 * dwell_us);
+    assert!(r.ptr.0.borrow().clicks.is_empty());
+    assert_eq!(r.owner(), PointerOwner::Camera);
+    r.ptr.0.borrow_mut().held = Some(false);
+    r.pump_for(dwell_us / 2);
+    assert!(
+        r.ptr.0.borrow().clicks.is_empty(),
+        "a full dwell after the release"
+    );
+    r.pump_for(dwell_us / 2 + 200_000);
+    assert_eq!(r.ptr.0.borrow().clicks.len(), 1);
 }
 
 #[test]
@@ -726,6 +756,9 @@ impl PointerSink for SharedMoves {
     }
     fn position(&self) -> Option<Point2> {
         self.0.lock().unwrap().last().copied()
+    }
+    fn buttons_held(&self) -> Option<bool> {
+        None
     }
     fn desktop(&mut self) -> Result<Desktop, PointerError> {
         Ok(Desktop {

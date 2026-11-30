@@ -63,3 +63,12 @@ Markdown previews render only `[ ]` and `[x]` as checkboxes; `[~]`, `[?]`, `[i]`
 code label after it: unticked while work or a check remains (`[ ] ~`, `[ ] ?`, `[ ] i`),
 ticked once closed (`[x] >`, `[x] -`); plain `[ ]` is open and plain `[x]` done. Same
 statuses and meanings. Touches: `.agents/PLANNING.md`, the active roadmap.
+
+## Amendment 2026-11-30 (user): batched device checks don't hold items open
+
+Phase A had all its device checks moved into one run at the end (A11), yet A7, A8 and A10
+stayed `[ ] i` waiting for it, so a finished phase read as unfinished. Now: unless the user
+asks for a per-item device check, an item is ticked done once its code, tests, local gates
+and required review pass; its device check lives on the phase's run item, which stays open
+until run; a failure there (or a red CI) reopens the item. Touches: `.agents/PLANNING.md`,
+the active roadmap.

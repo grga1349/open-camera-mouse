@@ -75,6 +75,14 @@ pub const ECHO_WINDOW_US: u64 = 100_000;
 pub const ECHO_TOLERANCE_PX: f32 = 1.5;
 const SLOTS: usize = 8;
 
+/// Whether an OS "button held" reading is the user's: a reading within [`ECHO_WINDOW_US`]
+/// after the adapter's own click may be that click's down, posted with its up in one call but
+/// not yet released in the OS state, so it doesn't count. Whether the OS state includes posted
+/// events at all doesn't matter then (ADR-0012 amendment 2026-11-30, spike A3).
+pub fn user_held(os_held: bool, last_click_us: Option<u64>, now_us: u64) -> bool {
+    os_held && last_click_us.is_none_or(|at| now_us.saturating_sub(at) > ECHO_WINDOW_US)
+}
+
 /// Positions the adapter caused: the latest move's snapped target (always; the cursor resting
 /// where it was put is never the user's), plus recent earlier targets and the cursor position
 /// read just before each move (still current if a move hasn't landed yet), for
@@ -316,5 +324,20 @@ mod tests {
             e.report(Point2::new(90.0, 0.0), 1_000_000),
             Point2::new(90.0, 0.0)
         );
+    }
+
+    /// A7: a held reading right after our own click is ours; a later one, or one with no
+    /// click of ours, is the user's.
+    #[test]
+    fn our_own_click_never_reads_as_held() {
+        assert!(user_held(true, None, 5_000_000));
+        assert!(!user_held(false, None, 5_000_000));
+        let click = Some(1_000_000);
+        assert!(!user_held(true, click, 1_000_000));
+        assert!(!user_held(true, click, 1_000_000 + ECHO_WINDOW_US));
+        assert!(user_held(true, click, 1_000_001 + ECHO_WINDOW_US));
+        assert!(!user_held(false, click, 2_000_000));
+        // A clock that reads earlier than the click (never on a monotonic clock) is ours.
+        assert!(!user_held(true, click, 0));
     }
 }

@@ -97,13 +97,18 @@ pub trait PointerSink {
     fn access(&self) -> PointerAccess;
     /// Moves the OS cursor. A point outside every display is moved onto the nearest one.
     fn move_to(&mut self, p: Point2) -> Result<(), PointerError>;
-    /// Left click at `p` (dwell, R-K1).
+    /// Left click at `p` (dwell, R-K1). Moves there, then posts nothing more if the user
+    /// holds a button by then ([`Self::buttons_held`]): the frame's reading can be a few ms old.
     fn click(&mut self, p: Point2) -> Result<(), PointerError>;
     /// Current OS cursor position, used to detect physical mouse movement (handover,
     /// ADR-0006). `None` if the platform cannot report it (e.g. Wayland). The cursor resting
     /// where a recent `move_to` put it is reported as the requested point, so snapping and
     /// late-landing moves never look like the user taking over.
     fn position(&self) -> Option<Point2>;
+    /// Whether the user holds a physical mouse button (left, right or middle), e.g. a mouth
+    /// switch mid-drag; this adapter's own click never counts. `None` if the platform can't
+    /// tell. Cheap: read every frame with `position()` (ADR-0012 amendment 2026-11-30).
+    fn buttons_held(&self) -> Option<bool>;
     /// Re-reads the display layout: the virtual desktop's bounding rectangle (R-P5) and the
     /// displays. Poll it (about once a second) to feed `Input::DesktopChanged`.
     fn desktop(&mut self) -> Result<Desktop, PointerError>;
