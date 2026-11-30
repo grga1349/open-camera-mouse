@@ -1386,6 +1386,57 @@ fn a_gain_change_keeps_the_cursor_with_the_default_smoothing_and_steady_zone() {
     }
 }
 
+/// A gain change right after a head step, before the filters settle: the rest of that step is
+/// head motion made at the old gain, so the new gain must neither multiply it (v0.4.1
+/// re-review: 20 → 60 moved the cursor 182.9 px on identical frames, against 132.6 px without
+/// the change) nor shrink it away (a decrease used to scale it down, dropping it passes the
+/// upper bound alone). Per axis, linked and not. The screen smoother's backlog is still
+/// dropped at a change (the cursor stays put), so less than the whole rest arrives.
+#[test]
+fn a_gain_change_does_not_amplify_the_unsettled_part_of_a_head_step() {
+    let travel = |new: Option<(f32, f32)>| {
+        let mut r = Rig::tracking_with(Settings::default());
+        hold_at(&mut r, 1_000_000, 0.0, 0.0);
+        // One frame of a 3 px head step: the filters have delivered only part of it.
+        let at_change = moves(&r.frame(3.0, 2.0, SCENE)).pop().unwrap();
+        if let Some((gx, gy)) = new {
+            r.c.update_settings(
+                Settings {
+                    gain_x: gx,
+                    gain_y: gy,
+                    link_gain: gx == gy,
+                    ..Settings::default()
+                },
+                r.now,
+            )
+            .unwrap();
+        }
+        let end = *hold_at(&mut r, 1_500_000, 3.0, 2.0).last().unwrap();
+        ((end.x - at_change.x).abs(), (end.y - at_change.y).abs())
+    };
+    let (wx, wy) = travel(None);
+    assert!(
+        wx > 20.0 && wy > 20.0,
+        "the step must still be settling: {wx:.1}, {wy:.1} px"
+    );
+    for (gx, gy) in [
+        (60.0f32, 60.0f32),
+        (40.0, 40.0),
+        (5.0, 5.0),
+        (1.0, 1.0),
+        (60.0, 5.0),
+    ] {
+        let (x, y) = travel(Some((gx, gy)));
+        for (axis, with, without) in [("x", x, wx), ("y", y, wy)] {
+            assert!(
+                with <= without + 1.0 && with >= 0.2 * without,
+                "20 → {gx}/{gy}, {axis}: the rest of the step moved the cursor {with:.1} px, \
+                 {without:.1} px without the gain change"
+            );
+        }
+    }
+}
+
 /// After the change, head motion uses the new gain: a 3 camera px step moves the cursor
 /// 3 × new gain × (1920 / 640) px.
 #[test]

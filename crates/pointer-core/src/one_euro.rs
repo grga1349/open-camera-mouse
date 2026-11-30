@@ -58,6 +58,16 @@ impl OneEuro {
         self.state.map(|(prev, ..)| prev)
     }
 
+    /// Moves the last filtered position to `p`, keeping the raw sample, speed and time, so
+    /// the filter goes on from there towards the raw input. Does nothing after a reset.
+    /// Relies on the speed (and so the cutoff) coming from raw samples only: were it taken
+    /// from the output, moving it far would raise the cutoff and jump.
+    pub fn set_last(&mut self, p: Point2) {
+        if let Some((prev, ..)) = &mut self.state {
+            *prev = p;
+        }
+    }
+
     pub fn update(&mut self, p: Point2, now_us: u64, params: &OneEuroParams) -> Point2 {
         let Some((prev, prev_raw, speed, t)) = self.state else {
             self.state = Some((p, p, 0.0, now_us));
@@ -179,6 +189,23 @@ mod tests {
             f.update(jump, 2 * FRAME_US, &p),
             jump,
             "after reset: pass through"
+        );
+    }
+
+    #[test]
+    fn set_last_moves_the_output_and_keeps_filtering_towards_the_input() {
+        let p = OneEuroParams::default();
+        let mut f = OneEuro::default();
+        f.set_last(Point2::new(5.0, 5.0));
+        assert_eq!(f.last(), None, "nothing to move after a reset");
+        f.update(Point2::new(0.0, 0.0), 0, &p);
+        f.update(Point2::new(10.0, 0.0), FRAME_US, &p);
+        f.set_last(Point2::new(4.0, 0.0));
+        assert_eq!(f.last(), Some(Point2::new(4.0, 0.0)));
+        let next = f.update(Point2::new(10.0, 0.0), 2 * FRAME_US, &p);
+        assert!(
+            next.x > 4.0 && next.x < 10.0,
+            "filters on from the moved point: {next:?}"
         );
     }
 }

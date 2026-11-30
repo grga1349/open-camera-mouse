@@ -959,11 +959,21 @@ impl Controller {
     /// the anchor is the cursor actually sent, not the mapped point: the cursor rests up to
     /// the steady zone's radius behind that, and the radius scales with the gain, so a
     /// decrease still pulled it (v0.4.1 review). The smoother and the zone restart there.
+    ///
+    /// Right after a head step the head filter has not yet delivered all of it; that rest is
+    /// motion made at the old gain, and the new gain multiplied it (v0.4.1 re-review: 20 → 60
+    /// moved the cursor 141 px instead of 91 px). So the filter's distance to the latest raw
+    /// point is scaled by old / new gain per axis: what it still delivers keeps its screen
+    /// size, and the filter keeps running (a slider dragged by the head changes the gain every
+    /// frame). The screen smoother's and steady zone's backlog is still dropped (the cursor
+    /// stays put), so a change mid-step moves the cursor less than no change would.
     fn keep_cursor_on_gain_change(&mut self, old: &Settings) {
         let Some(frame) = &self.frame else { return };
-        let Some(p) = self.one_euro.last().or(self.track.map(|t| t.position)) else {
+        let raw = self.track.map(|t| t.position);
+        let Some(filtered) = self.one_euro.last().or(raw) else {
             return;
         };
+        let raw = raw.unwrap_or(filtered);
         let gain = |s: &Settings| Gain {
             x: s.gain_x,
             y: s.gain_y,
@@ -974,8 +984,26 @@ impl Controller {
             Control::Mouse(_) => None,
         };
         let at = sent.unwrap_or_else(|| {
-            map_raw_scaled(p, self.offset, size, self.desktop, reference, gain(old))
+            map_raw_scaled(
+                filtered,
+                self.offset,
+                size,
+                self.desktop,
+                reference,
+                gain(old),
+            )
         });
+        let rest = |raw: f32, filtered: f32, old: f32, new: f32| {
+            if new > 0.0 {
+                raw - (raw - filtered) * old / new
+            } else {
+                filtered
+            }
+        };
+        let p = Point2::new(
+            rest(raw.x, filtered.x, old.gain_x, self.settings.gain_x),
+            rest(raw.y, filtered.y, old.gain_y, self.settings.gain_y),
+        );
         self.offset = offset_mapping_to(
             p,
             at,
@@ -985,6 +1013,7 @@ impl Controller {
             reference,
             gain(&self.settings),
         );
+        self.one_euro.set_last(p);
         if let Some(cursor) = sent {
             self.smoother.set_current(cursor);
             self.steady.reset_to(cursor);
