@@ -35,6 +35,14 @@ How the Rust rewrite got here (v0.4.0, 2026-11-20): ADRs 0001–0022 and git his
    if users need it.
 10. **Multi-monitor:** with uneven monitors the cursor sticks to edges where the desktop's
     bounding box has dead zones (snap). Fine for v1.
+11. **A preview click re-selects while the camera has control** (deferred from v0.4.1 A9,
+    user 2026-11-30): a dwell click on the camera preview picks a new target; after the
+    handover the camera moves the cursor to the desktop centre, and if the preview is there
+    the next dwell click re-selects again ("find again" loop, two circles on the nose).
+    Planned mitigation (user): launch the app at the top left of the screen instead of the
+    centre. Alternative considered: no re-select from a click while the camera has control
+    (the mouse and F12 recenter still re-select). Code: `status.rs` `can_pick`,
+    `preview.rs` click → `SelectTarget`.
 
 ## Website
 
