@@ -56,8 +56,9 @@ that owns it.
   the preview, or a re-find beyond the R-P4 bound, the camera takes over once the mouse is
   still for the "after a selection" time (default 1 s). Both are settings, 1–10 s, applied
   live (ADR-0006 amendment 2026-12-01).
-- **R-A3** Recenter: white circle at the preview centre, 5-4-3-2-1 badge, then the point in the
-  circle becomes the target. Resume from pause always recenters; Recenter also ends a pause.
+- **R-A3** Recenter: white circle at the preview centre, a badge counting down the "Recenter
+  countdown" setting (1–10 s in whole seconds, default 1 s, applied live; ADR-0006 amendment
+  2026-12-01), then the point in the circle becomes the target. Resume from pause always recenters; Recenter also ends a pause.
 - **R-A4** Hotkeys fixed: start/pause F10 on macOS, F11 elsewhere; F12 recenter. A key the OS
   refuses still works in the window, and the UI says which keys work globally.
 - **R-A5** Settings validated on every update and on load; schema-versioned file; a corrupt

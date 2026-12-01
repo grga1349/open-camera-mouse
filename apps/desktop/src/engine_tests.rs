@@ -305,7 +305,7 @@ fn end_to_end_select_track_lose_pause_recenter_resume() {
     r.pump_for(1_000_000);
     assert_eq!(r.ptr.0.borrow().moves.len(), moves, "no moves while paused");
 
-    // Resume goes through the 5 s recenter, then the frame centre is the target.
+    // Resume goes through the 1 s recenter (B2 default), then the frame centre is the target.
     {
         let mut s = r.cam.0.borrow_mut();
         s.seed = SCENE;
@@ -313,7 +313,7 @@ fn end_to_end_select_track_lose_pause_recenter_resume() {
     }
     r.command(Command::ToggleStart);
     assert_eq!(r.state(), AppState::Recentering);
-    r.pump_for(4_900_000);
+    r.pump_for(900_000);
     assert_eq!(r.state(), AppState::Recentering);
     r.pump_for(200_000);
     assert_eq!(r.state(), AppState::Tracking);
@@ -667,7 +667,7 @@ fn deadlines_fire_with_no_frames_and_no_ui() {
             r.engine.step();
         }
     };
-    step(&mut r, 4_800_000);
+    step(&mut r, 800_000);
     assert_eq!(r.state(), AppState::Recentering);
     step(&mut r, 400_000);
     assert_eq!(

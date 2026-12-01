@@ -400,6 +400,20 @@ fn general(ui: &mut Ui, s: &mut Settings, facts: &Facts<'_>) {
         ),
     );
     space(ui);
+    // B2 (ADR-0006 amendment 2026-12-01): 1–10 s in whole seconds, so the badge counts N…1.
+    slider_row(
+        ui,
+        "Recenter countdown",
+        &mut s.recenter_countdown_s,
+        ranges::RECENTER_COUNTDOWN_S,
+        1.0,
+        |v| format!("{v:.0} s"),
+        Some(
+            "Recenter shows a circle in the preview for this long; then the point inside it \
+             becomes the target.",
+        ),
+    );
+    space(ui);
     switch(
         ui,
         &mut s.show_diagnostics,

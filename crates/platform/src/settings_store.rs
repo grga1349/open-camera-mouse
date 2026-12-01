@@ -339,6 +339,7 @@ mod tests {
         expected.limits.right = 40;
         expected.handover.after_select_s = 2.5;
         expected.handover.after_mouse_s = 1.0;
+        expected.recenter_countdown_s = 3.0;
         assert_eq!(s.save(&expected).unwrap(), Saved::Written);
         let text = fs::read_to_string(s.path()).unwrap();
         assert!(text.starts_with("schema_version = 1\n"), "{text}");
@@ -412,6 +413,26 @@ mod tests {
         assert!(loaded.notice.is_some());
         assert_eq!(loaded.settings.handover.after_select_s, 1.0);
         assert_eq!(loaded.settings.handover.after_mouse_s, 2.0);
+    }
+
+    /// v0.4.1 B2: a v0.4.0 file has no `recenter_countdown_s` and loads the 1 s default
+    /// without a notice; an out-of-range value is reset to its default.
+    #[test]
+    fn a_v040_file_loads_the_recenter_countdown_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(&dir);
+        write(&s, "schema_version = 1\ntheme = \"paper\"\n");
+        let loaded = s.load();
+        assert_eq!(loaded.notice, None);
+        assert_eq!(loaded.settings.recenter_countdown_s, 1.0);
+        write(
+            &s,
+            "schema_version = 1\nrecenter_countdown_s = 60.0\ntheme = \"paper\"\n",
+        );
+        let loaded = s.load();
+        assert!(loaded.notice.is_some());
+        assert_eq!(loaded.settings.recenter_countdown_s, 1.0);
+        assert_eq!(loaded.settings.theme, Theme::Paper);
     }
 
     #[test]

@@ -55,9 +55,6 @@ use crate::ports::{
 };
 use crate::settings::{MainMonitor, Settings, SettingsError};
 
-/// Guided recenter countdown (R-A3, user decision 2026-11-12: 5-4-3-2-1).
-pub const RECENTER_US: u64 = 5_000_000;
-
 /// Canonical display-space width cap (ADR-0008): wider frames are box-downsampled first.
 pub const MAX_FRAME_WIDTH: u32 = 640;
 
@@ -230,7 +227,7 @@ pub struct RecenterView {
 }
 
 impl RecenterView {
-    /// The number shown in the badge: 5, 4, 3, 2, 1.
+    /// The number shown in the badge: N, …, 2, 1 for an N s countdown (default 1 s).
     pub fn seconds(&self) -> u64 {
         self.remaining_us.div_ceil(1_000_000).max(1)
     }
@@ -306,7 +303,9 @@ pub struct Controller {
     color: Option<RgbFrame>,
     frame_seq: u64,
     track: Option<TrackOutput>,
-    recenter_deadline_us: Option<u64>,
+    /// When the running recenter countdown started; its length is read from the settings on
+    /// every check, so a change applies mid-countdown (v0.4.1 B2).
+    recenter_started_us: Option<u64>,
     /// Image-space offset of the absolute mapping (ADR-0006), reset on camera takeover.
     offset: Point2,
     last_commanded: Option<Point2>,
@@ -369,6 +368,12 @@ fn handover_us(settings: &Settings, cause: HandoverCause) -> u64 {
     (f64::from(s) * 1e6).round() as u64
 }
 
+/// Guided recenter countdown (R-A3): the "Recenter countdown" setting, default 1 s (v0.4.1
+/// B2, ADR-0006 amendment 2026-12-01; 2018 and v0.4.0: 5 s).
+fn recenter_us(settings: &Settings) -> u64 {
+    (f64::from(settings.recenter_countdown_s) * 1e6).round() as u64
+}
+
 fn dwell_params(settings: &Settings) -> DwellParams {
     let d = settings.dwell;
     let us = |s: f32| (f64::from(s) * 1e6).round() as u64;
@@ -417,7 +422,7 @@ impl Controller {
             color: None,
             frame_seq: 0,
             track: None,
-            recenter_deadline_us: None,
+            recenter_started_us: None,
             offset: Point2::default(),
             last_commanded: None,
             last_observed: None,
@@ -629,7 +634,7 @@ impl Controller {
                 TrackStatus::Lost(_) => MarkerKind::Lost,
             },
         });
-        let recenter = match (self.state, self.recenter_deadline_us) {
+        let recenter = match (self.state, self.recenter_deadline_us()) {
             (AppState::Recentering, Some(d)) => Some(RecenterView {
                 center: self
                     .frame
@@ -797,7 +802,7 @@ impl Controller {
             step.events.push(Event::StateChanged { from, to });
         }
         if to != AppState::Recentering {
-            self.recenter_deadline_us = None;
+            self.recenter_started_us = None;
         }
     }
 
@@ -843,7 +848,12 @@ impl Controller {
     fn start_recenter(&mut self, now_us: u64, step: &mut Step) {
         self.drop_target();
         self.set_state(AppState::Recentering, step);
-        self.recenter_deadline_us = Some(now_us.saturating_add(RECENTER_US));
+        self.recenter_started_us = Some(now_us);
+    }
+
+    fn recenter_deadline_us(&self) -> Option<u64> {
+        self.recenter_started_us
+            .map(|t| t.saturating_add(recenter_us(&self.settings)))
     }
 
     fn select(&mut self, p: Point2, now_us: u64, step: &mut Step) {
@@ -945,7 +955,7 @@ impl Controller {
 
     fn fire_deadlines(&mut self, now_us: u64, step: &mut Step) {
         if self.state == AppState::Recentering
-            && self.recenter_deadline_us.is_some_and(|d| now_us >= d)
+            && self.recenter_deadline_us().is_some_and(|d| now_us >= d)
         {
             let mut s = Step::default();
             self.finish_recenter(now_us, &mut s);

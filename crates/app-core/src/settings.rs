@@ -141,6 +141,10 @@ pub struct Settings {
     pub recenter_display: MainMonitor,
     pub dwell: DwellSettings,
     pub handover: HandoverSettings,
+    /// Recenter countdown (R-A3, ADR-0006 amendment 2026-12-01, v0.4.1 B2): the circle shows
+    /// this long, then the point inside it becomes the target. Default 1 s (2018 and v0.4.0:
+    /// 5 s); the slider moves in whole seconds so the badge counts N…1.
+    pub recenter_countdown_s: f32,
     /// Camera device id from the platform adapter; `None` = system default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub camera: Option<String>,
@@ -167,6 +171,7 @@ impl Default for Settings {
             recenter_display: MainMonitor::Primary,
             dwell: DwellSettings::default(),
             handover: HandoverSettings::default(),
+            recenter_countdown_s: 1.0,
             camera: None,
             mirror: true,
             loss_recovery: true,
@@ -197,6 +202,8 @@ pub mod ranges {
     pub const DWELL_RADIUS_FRAC: RangeInclusive<f32> = 0.01..=0.15;
     /// Both handover times (B1: from 1 s, upper bound proposed by the implementer).
     pub const HANDOVER_S: RangeInclusive<f32> = 1.0..=10.0;
+    /// Recenter countdown (B2: from 1 s, upper bound proposed by the implementer).
+    pub const RECENTER_COUNTDOWN_S: RangeInclusive<f32> = 1.0..=10.0;
 }
 
 fn check_f32(
@@ -271,6 +278,11 @@ impl Settings {
             h.after_mouse_s,
             ranges::HANDOVER_S,
         )?;
+        check_f32(
+            "recenter_countdown_s",
+            self.recenter_countdown_s,
+            ranges::RECENTER_COUNTDOWN_S,
+        )?;
         if self.camera.as_deref().is_some_and(|c| c.trim().is_empty()) {
             self.camera = None;
         }
@@ -304,6 +316,7 @@ impl Settings {
                     s.handover.after_select_s = d.handover.after_select_s;
                 }
                 "handover.after_mouse_s" => s.handover.after_mouse_s = d.handover.after_mouse_s,
+                "recenter_countdown_s" => s.recenter_countdown_s = d.recenter_countdown_s,
                 // A field `validated` checks but this list forgot: don't loop, start over.
                 _ => return (d, reset),
             }
@@ -331,6 +344,8 @@ mod tests {
         // mouse use.
         assert_eq!(s.handover.after_select_s, 1.0);
         assert_eq!(s.handover.after_mouse_s, 4.0);
+        // v0.4.1 B2 (ADR-0006 amendment 2026-12-01): 1 s recenter countdown (2018: 5 s).
+        assert_eq!(s.recenter_countdown_s, 1.0);
     }
 
     #[test]
@@ -422,6 +437,13 @@ mod tests {
                     ..Settings::default()
                 },
             ),
+            (
+                "recenter_countdown_s",
+                Settings {
+                    recenter_countdown_s: f32::INFINITY,
+                    ..Settings::default()
+                },
+            ),
         ];
         for (field, s) in cases {
             let err = s.validated().expect_err(field);
@@ -459,6 +481,20 @@ mod tests {
         assert_eq!(e.field, "handover.after_select_s");
         let e = with(1.0, 10.1).validated().unwrap_err();
         assert_eq!(e.field, "handover.after_mouse_s");
+    }
+
+    #[test]
+    fn recenter_countdown_runs_from_1_to_10_s() {
+        let with = |recenter_countdown_s| Settings {
+            recenter_countdown_s,
+            ..Settings::default()
+        };
+        assert!(with(1.0).validated().is_ok());
+        assert!(with(10.0).validated().is_ok());
+        for bad in [0.5, 10.5] {
+            let e = with(bad).validated().unwrap_err();
+            assert_eq!(e.field, "recenter_countdown_s");
+        }
     }
 
     #[test]
@@ -517,10 +553,11 @@ mod tests {
                 after_select_s: 0.0,
                 after_mouse_s: 99.0,
             },
+            recenter_countdown_s: 0.0,
             ..Settings::default()
         };
         let (fixed, reset) = s.repaired();
-        assert_eq!(reset.len(), 11, "{reset:?}");
+        assert_eq!(reset.len(), 12, "{reset:?}");
         assert!(!fixed.link_gain, "a valid field survives a full repair");
         assert!(fixed.dwell.enabled);
     }

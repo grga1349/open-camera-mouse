@@ -250,7 +250,7 @@ fn status_text_per_state() {
                 s.command(Command::Recenter);
                 s
             },
-            "Recentering · 5",
+            "Recentering · 1",
         ),
         (
             {
@@ -329,7 +329,11 @@ fn camera_error_details_are_shown_in_full() {
 
 #[test]
 fn recenter_countdown_follows_the_injected_clock() {
-    let mut sh = started();
+    // A raised countdown (B2), so the badge has whole seconds to count down.
+    let mut sh = started_with(Settings {
+        recenter_countdown_s: 5.0,
+        ..Settings::default()
+    });
     sh.command(Command::Recenter);
     let mut h = tracking_window(sh);
     assert_text(&h, "Recentering · 5");
@@ -339,6 +343,21 @@ fn recenter_countdown_follows_the_injected_clock() {
     advance(h.state_mut(), 3_000_000);
     h.run_steps(4);
     // At 0 the frame centre was selected, without any new frame or UI timer.
+    assert_eq!(state(&mut h), AppState::Tracking);
+}
+
+/// B2: the default 1 s countdown reads "1" for its whole second, then tracks.
+#[test]
+fn the_default_recenter_countdown_reads_1_then_tracks() {
+    let mut sh = started();
+    sh.command(Command::Recenter);
+    let mut h = tracking_window(sh);
+    assert_text(&h, "Recentering · 1");
+    advance(h.state_mut(), 900_000);
+    h.run_steps(4);
+    assert_text(&h, "Recentering · 1");
+    advance(h.state_mut(), 100_000);
+    h.run_steps(4);
     assert_eq!(state(&mut h), AppState::Tracking);
 }
 
@@ -903,6 +922,28 @@ fn handover_times_are_set_in_general() {
     h.get_by_label("Restore defaults").click();
     h.run_steps(4);
     assert_eq!(settings(&h).handover, app_core::HandoverSettings::default());
+}
+
+/// B2: the recenter countdown is set in General, 1–10 s in whole seconds.
+#[test]
+fn recenter_countdown_is_set_in_general() {
+    let mut sh = stopped();
+    sh.tab = Tab::General;
+    let mut h = options_window(sh);
+    let label = "Recenter countdown";
+    h.get_by_label(label).set_value_accesskit(3.0);
+    h.run_steps(4);
+    assert_eq!(settings(&h).recenter_countdown_s, 3.0);
+    assert!(h.query_by_label("3 s").is_some(), "shown in whole seconds");
+    h.get_by_label(label).set_value_accesskit(4.4);
+    h.run_steps(4);
+    assert_eq!(settings(&h).recenter_countdown_s, 4.0, "whole-second steps");
+    h.get_by_label(label).set_value_accesskit(30.0);
+    h.run_steps(4);
+    assert_eq!(settings(&h).recenter_countdown_s, 10.0);
+    h.get_by_label("Restore defaults").click();
+    h.run_steps(4);
+    assert_eq!(settings(&h).recenter_countdown_s, 1.0);
 }
 
 #[test]

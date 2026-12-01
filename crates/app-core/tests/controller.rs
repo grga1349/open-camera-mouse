@@ -8,8 +8,8 @@ use app_core::ports::{
 };
 use app_core::{
     AppState, Command, Controller, DesktopRect, DwellSettings, Effect, Event, HandoverSettings,
-    Input, MainMonitor, MarkerKind, PointerAccess, PointerOwner, RECENTER_US, STEADY_ZONE_CAM_PX,
-    ScreenLimits, Settings, Step,
+    Input, MainMonitor, MarkerKind, PointerAccess, PointerOwner, STEADY_ZONE_CAM_PX, ScreenLimits,
+    Settings, Step,
 };
 use pointer_core::metrics::{self, PathSample, Scale};
 use pointer_core::steady::EDGE_TRAIL;
@@ -18,6 +18,8 @@ use tracking_core::{GrayFrame, LossReason, Point2, TrackStatus};
 const W: u32 = 640;
 const H: u32 = 480;
 const FRAME_US: u64 = 33_333;
+/// The default recenter countdown (v0.4.1 B2, ADR-0006 amendment 2026-12-01).
+const RECENTER_US: u64 = 1_000_000;
 /// Default "after a selection" takeover (B1, ADR-0006 amendment 2026-12-01; was 4 s).
 const HANDOVER_US: u64 = 1_000_000;
 /// Default "after mouse use" takeover (2018 `StartOnMouseInactivityDelay`).
@@ -565,7 +567,7 @@ fn a_frame_size_change_drops_the_target() {
 // ---- recenter and pause ----
 
 #[test]
-fn recenter_counts_down_5s_then_tracks_the_frame_centre() {
+fn recenter_counts_down_1s_by_default_then_tracks_the_frame_centre() {
     let mut r = Rig::started();
     let t0 = r.now;
     let s = r.cmd(Command::Recenter);
@@ -577,20 +579,18 @@ fn recenter_counts_down_5s_then_tracks_the_frame_centre() {
     let rc = v.recenter.unwrap();
     assert_eq!(
         (rc.center, rc.remaining_us, rc.seconds()),
-        (Point2::new(320.0, 240.0), RECENTER_US, 5)
+        (Point2::new(320.0, 240.0), 1_000_000, 1)
     );
-    assert_eq!(r.c.view(t0 + 500_000).recenter.unwrap().seconds(), 5);
-    assert_eq!(r.c.view(t0 + 1_000_000).recenter.unwrap().seconds(), 4);
-    assert_eq!(r.c.view(t0 + 4_500_000).recenter.unwrap().seconds(), 1);
+    assert_eq!(r.c.view(t0 + 999_999).recenter.unwrap().seconds(), 1);
     assert_eq!(v.pointer, PointerOwner::Mouse);
 
     // Clicks don't select during the countdown.
     let s = r.cmd(Command::SelectTarget(Point2::new(100.0, 100.0)));
     assert_eq!(s, Step::default());
 
-    r.now = t0 + RECENTER_US - 1;
+    r.now = t0 + 999_999;
     assert!(state_changes(&r.input(Input::Tick)).is_empty());
-    r.now = t0 + RECENTER_US;
+    r.now = t0 + 1_000_000;
     let s = r.input(Input::Tick);
     assert_eq!(
         state_changes(&s),
@@ -599,10 +599,56 @@ fn recenter_counts_down_5s_then_tracks_the_frame_centre() {
     assert!(s.events.contains(&Event::TargetSelected {
         at: Point2::new(320.0, 240.0)
     }));
-    // Recenter takes over at once (2018 forced start): no 4 s handover.
+    // Recenter takes over at once (2018 forced start): no handover.
     assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
     assert_eq!(s.pointer_target(), Some(CENTER));
     assert!(r.c.view(r.now).recenter.is_none());
+}
+
+fn with_recenter(recenter_countdown_s: f32) -> Settings {
+    Settings {
+        recenter_countdown_s,
+        ..Settings::default()
+    }
+}
+
+/// B2: a raised countdown (here the 2018 5 s) counts 5-4-3-2-1 and finishes at 5 s.
+#[test]
+fn a_raised_recenter_countdown_counts_down_from_that_many_seconds() {
+    let mut r = Rig::started_with(with_recenter(5.0));
+    let t0 = r.now;
+    r.cmd(Command::Recenter);
+    let rc = r.c.view(t0).recenter.unwrap();
+    assert_eq!((rc.remaining_us, rc.seconds()), (5_000_000, 5));
+    assert_eq!(r.c.view(t0 + 500_000).recenter.unwrap().seconds(), 5);
+    assert_eq!(r.c.view(t0 + 1_000_000).recenter.unwrap().seconds(), 4);
+    assert_eq!(r.c.view(t0 + 4_500_000).recenter.unwrap().seconds(), 1);
+    r.now = t0 + 4_999_999;
+    assert!(state_changes(&r.input(Input::Tick)).is_empty());
+    r.now = t0 + 5_000_000;
+    assert_eq!(
+        state_changes(&r.input(Input::Tick)),
+        vec![(AppState::Recentering, AppState::Tracking)]
+    );
+}
+
+/// B2: the countdown counts from its start, so a change mid-countdown moves the end; a
+/// lowered time already passed finishes the recenter at once.
+#[test]
+fn a_recenter_countdown_change_applies_mid_countdown() {
+    let mut r = Rig::started_with(with_recenter(5.0));
+    let t0 = r.now;
+    r.cmd(Command::Recenter);
+    r.now = t0 + 1_000_000;
+    r.c.update_settings(with_recenter(3.0), r.now).unwrap();
+    assert_eq!(r.c.view(r.now).recenter.unwrap().remaining_us, 2_000_000);
+    r.now = t0 + 2_500_000;
+    assert!(state_changes(&r.input(Input::Tick)).is_empty());
+    let s = r.c.update_settings(with_recenter(2.0), r.now).unwrap();
+    assert_eq!(
+        state_changes(&s),
+        vec![(AppState::Recentering, AppState::Tracking)]
+    );
 }
 
 #[test]

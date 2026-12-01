@@ -94,7 +94,7 @@ pub struct Status {
     pub camera: Camera,
 }
 
-/// Seconds shown for a countdown: 5, 4, 3, 2, 1 (never 0 while it runs).
+/// Seconds shown for a countdown: N, …, 2, 1 (never 0 while it runs).
 pub fn seconds(remaining_us: u64) -> u64 {
     remaining_us.div_ceil(1_000_000).max(1)
 }
