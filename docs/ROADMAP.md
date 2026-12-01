@@ -43,6 +43,22 @@ How the Rust rewrite got here (v0.4.0, 2026-11-20): ADRs 0001–0022 and git his
     centre. Alternative considered: no re-select from a click while the camera has control
     (the mouse and F12 recenter still re-select). Code: `status.rs` `can_pick`,
     `preview.rs` click → `SelectTarget`.
+12. **Off-frame point can read as Tracking** (v0.4.1 C1, dropped 2026-12-01 as fine in
+    use): once held at the left/top frame edge, a point 26+ px outside the camera frame can
+    flip back to `Tracking` on the clamped border pixels (ZNCC ≈ 0.71) and stay pinned there;
+    at top/bottom it reports `Tracking` 1–2 px past the edge. A fix would keep it `Held` at
+    all four edges until it comes back inside (a tracking-core test of the flip at 320/640
+    first). Code: `crates/tracking-core/src/lk.rs` edge holds, `redetect.rs`, ADR-0010/0011/0018.
+13. **Gain / smoothing defaults** (from v0.4.1, open question): should gain 7 / smoothing 0.6
+    (the values from the Windows test drive) become the defaults instead of 20 / 0.20?
+    Reach at both is tested (app-core `every_screen_edge_and_corner_is_reached_*`). A
+    change is a changed default: ADR amendment, Restore defaults, saved files keep their
+    values, `PRODUCT.md`, website manual.
+14. **Does macOS's button state include OCM's own posted clicks?** (from v0.4.1, not run):
+    probe and runbook in `experiments/button-state-probe/` (macOS only; keep it while this
+    entry is open). Dwell no longer depends on the
+    answer (its own click is masked for 100 ms), so this is for confidence in the "no dwell
+    click while a button is held" check.
 
 ## Website
 
