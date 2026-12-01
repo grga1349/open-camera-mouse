@@ -19,6 +19,8 @@ use crate::theme::{self, Tokens};
 pub const RADIUS_SM: f32 = 6.0;
 /// Lab `--gap` between a field's parts (label line, control, help).
 const FIELD_GAP: f32 = 4.0;
+/// The least space between a slider's label and its value (the switch row's gap).
+const SLIDER_VALUE_GAP: f32 = 12.0;
 
 fn font(ui: &Ui, style: TextStyle) -> FontId {
     style.resolve(ui.style())
@@ -182,11 +184,33 @@ pub fn slider_row(
     shown: impl Fn(f32) -> String,
     help_text: Option<&str>,
 ) -> Response {
+    // The value keeps its width at the right; a long label wraps before it (B3), as a
+    // switch's label does, instead of running under the value.
+    let value_text = RichText::new(shown(*value)).monospace();
+    let value_w = egui::WidgetText::from(value_text.clone())
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            TextStyle::Monospace,
+        )
+        .size()
+        .x;
     let label_id = ui
-        .horizontal(|ui| {
-            let l = field_label(ui, label);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(shown(*value)).monospace());
+        .horizontal_top(|ui| {
+            let text_w = (ui.available_width() - value_w - SLIDER_VALUE_GAP).max(40.0);
+            let l = ui
+                .allocate_ui_with_layout(
+                    Vec2::new(text_w, 0.0),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.set_width(text_w);
+                        ui.add(egui::Label::new(RichText::new(label).strong()).wrap())
+                    },
+                )
+                .inner;
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                ui.label(value_text);
             });
             l.id
         })

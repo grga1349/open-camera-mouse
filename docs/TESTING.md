@@ -58,8 +58,8 @@ terminal.
 | 4 | Keep the mouse still 1 s (no permission) | "Permission needed"; cursor doesn't move; tracking continues |
 | 5 | Open settings from the card, grant the permission | Settings open at the right pane; within ~3 s the camera takes the cursor, no restart |
 | 6 | Head right / left / up / down | Cursor follows the same direction, smooth, still at rest |
-| 7 | Move the physical mouse | Mouse takes over at once; 4 s still (Options → General, "after mouse use") → camera takes over at the Main monitor's centre |
-| 8 | F12 with another app focused | Recenter circle + countdown (1 s by default; Options → General, "Recenter countdown"); at 0 tracks the frame centre |
+| 7 | Move the physical mouse | Mouse takes over at once; 4 s still (Options → Timing, "after mouse use") → camera takes over at the Main monitor's centre |
+| 8 | F12 with another app focused | Recenter circle + countdown (1 s by default; Options → Timing, "Recenter countdown"); at 0 tracks the frame centre |
 | 9 | Start/pause key with another app focused | Pauses (cursor to centre); again → resumes through the recenter |
 | 10 | Laptop keyboard: do the F-keys need `Fn`? | Note which; the window's key chips match what works |
 | 11 | Cover the camera with a hand, then take it away | "Looking for the target…", mouse has control; hand away → tracking resumes at the same spot. With "Find the target again" off: Lost (grey ring + X), waits for a click or Recenter; turning it on while lost shows "Looking for the target…" and resumes at the same spot |

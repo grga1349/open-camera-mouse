@@ -1,6 +1,7 @@
-//! The Options window (design lab, 400 × 620, fixed): Pointer / Clicking / Camera / General
-//! tabs, Restore defaults, Close. It edits a copy of the settings; the caller validates the
-//! result through `app-core` and saves it (R-A5). Changes apply immediately.
+//! The Options window (460 × 620, fixed; 400 wide in the design lab, widened for a sixth tab
+//! in v0.4.1 B3): Pointer / Clicking / Camera / Screen / Timing / General tabs, Restore
+//! defaults, Close. No tab scrolls at 100 %. It edits a copy of the settings; the caller
+//! validates the result through `app-core` and saves it (R-A5). Changes apply immediately.
 
 use app_core::ports::CaptureFormat;
 use app_core::settings::ranges;
@@ -18,14 +19,16 @@ pub enum Tab {
     Clicking,
     Camera,
     Screen,
+    Timing,
     General,
 }
 
-const TABS: [(Tab, &str); 5] = [
+const TABS: [(Tab, &str); 6] = [
     (Tab::Pointer, "Pointer"),
     (Tab::Clicking, "Clicking"),
     (Tab::Camera, "Camera"),
     (Tab::Screen, "Screen"),
+    (Tab::Timing, "Timing"),
     (Tab::General, "General"),
 ];
 
@@ -86,6 +89,7 @@ pub fn show(ui: &mut Ui, s: &mut Settings, tab: &mut Tab, facts: &Facts<'_>) -> 
                     Tab::Clicking => clicking(ui, s),
                     Tab::Camera => camera(ui, s, facts),
                     Tab::Screen => screen(ui, s, facts),
+                    Tab::Timing => timing(ui, s),
                     Tab::General => general(ui, s, facts),
                 }
             });
@@ -352,26 +356,9 @@ fn camera(ui: &mut Ui, s: &mut Settings, facts: &Facts<'_>) {
     );
 }
 
-fn general(ui: &mut Ui, s: &mut Settings, facts: &Facts<'_>) {
-    field_label(ui, "Appearance");
-    segmented(
-        ui,
-        &mut s.theme,
-        &[(Theme::Carbon, "Dark"), (Theme::Paper, "Light")],
-    );
-    space(ui);
-    switch(
-        ui,
-        &mut s.larger_controls,
-        "Larger controls",
-        Some("Bigger buttons, switches and focus rings"),
-    );
-    space(ui);
-    field_label(ui, "Keyboard");
-    for line in facts.hotkey_lines {
-        help(ui, line);
-    }
-    space(ui);
+/// The timing settings (B3: their own tab, so no tab scrolls): both handover times and the
+/// recenter countdown.
+fn timing(ui: &mut Ui, s: &mut Settings) {
     // B1 (ADR-0006 amendment 2026-12-01): both handover times, 1–10 s in 0.5 s steps.
     let h = &mut s.handover;
     slider_row(
@@ -413,6 +400,27 @@ fn general(ui: &mut Ui, s: &mut Settings, facts: &Facts<'_>) {
              becomes the target.",
         ),
     );
+}
+
+fn general(ui: &mut Ui, s: &mut Settings, facts: &Facts<'_>) {
+    field_label(ui, "Appearance");
+    segmented(
+        ui,
+        &mut s.theme,
+        &[(Theme::Carbon, "Dark"), (Theme::Paper, "Light")],
+    );
+    space(ui);
+    switch(
+        ui,
+        &mut s.larger_controls,
+        "Larger controls",
+        Some("Bigger buttons, switches and focus rings"),
+    );
+    space(ui);
+    field_label(ui, "Keyboard");
+    for line in facts.hotkey_lines {
+        help(ui, line);
+    }
     space(ui);
     switch(
         ui,

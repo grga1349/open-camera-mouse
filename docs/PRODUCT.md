@@ -53,7 +53,8 @@ Approved reference: [`design-lab.html`](design-lab.html) (open it in a browser; 
 every state). Rules:
 
 - **Two fixed-size windows:** Tracking (560×620: preview, status line, Start/Pause, Recenter,
-  Options) and Options (400×620; tabs Pointer · Clicking · Camera · Screen · General).
+  Options) and Options (460×620; tabs Pointer · Clicking · Camera · Screen · Timing ·
+  General; no tab scrolls at 100 %, with or without Larger controls).
   General ends with the app version in muted help text.
 - **Monochrome chrome, colour preview.** Exactly two accent hues: the neon-green `#00ff00`
   thin ring marking the target (grey when lost) and yellow primary buttons. Nowhere else.

@@ -26,7 +26,7 @@ pub const SAVE_DEBOUNCE_US: u64 = 400_000;
 
 /// Window sizes from the approved lab (logical points).
 pub const TRACKING_SIZE: [f32; 2] = [560.0, 620.0];
-pub const OPTIONS_SIZE: [f32; 2] = [400.0, 620.0];
+pub const OPTIONS_SIZE: [f32; 2] = [460.0, 620.0];
 
 /// One line per hotkey: what it does and whether it works outside this app's windows (P13).
 pub fn hotkey_line(key: Hotkey, status: &Registration) -> String {
@@ -471,7 +471,7 @@ pub fn tracking_ui(ui: &mut Ui, shell: &mut Shell) {
     });
 }
 
-/// The Options window contents (400 × 620).
+/// The Options window contents (`OPTIONS_SIZE`).
 pub fn options_ui(ui: &mut Ui, shell: &mut Shell) {
     for key in window_hotkeys(ui) {
         shell.hotkey(key, Source::Window);

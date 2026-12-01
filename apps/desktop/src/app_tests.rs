@@ -672,12 +672,106 @@ fn options_window_fits_at_130_percent_with_larger_controls() {
     };
     let size = Vec2::from(OPTIONS_SIZE) / 1.3;
     let mut h = options_window_sized(stopped_with(settings), size);
-    for tab in ["Pointer", "Clicking", "Camera", "Screen", "General"] {
+    for tab in OPTIONS_TABS {
         h.get_by_role_and_label(egui::accesskit::Role::Tab, tab)
             .click();
         h.run_steps(4);
         for l in ["Restore defaults", "Close", "Pointer", "General"] {
             inside(&h, l, size);
+        }
+    }
+}
+
+/// Two monitors, so the Screen tab shows its tallest form (with "Main monitor").
+fn with_two_monitors(sh: &mut Shell) {
+    let left = app_core::DesktopRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 1080.0,
+    };
+    let right = app_core::DesktopRect { x: 1920.0, ..left };
+    sh.input(Input::DesktopChanged(app_core::ports::Desktop {
+        bounds: app_core::DesktopRect {
+            width: 3840.0,
+            ..left
+        },
+        displays: vec![left, right],
+        primary: Some(0),
+    }));
+}
+
+const OPTIONS_TABS: [&str; 6] = [
+    "Pointer", "Clicking", "Camera", "Screen", "Timing", "General",
+];
+
+/// B3: every tab of the Options window, in both themes, normal and larger controls and
+/// larger controls at zoom 1.3, with two monitors: no control or text leaves the window's
+/// width and no two overlap. At 100 % no tab scrolls (user, 2026-12-01); at zoom 1.3 the
+/// body may scroll, so items below the fold are laid out (and checked) in content
+/// coordinates.
+#[test]
+fn options_controls_never_overlap_or_leave_the_window() {
+    use egui::accesskit::Role;
+    for theme in [Theme::Carbon, Theme::Paper] {
+        for (larger, zoom) in [(false, 1.0), (true, 1.0), (true, 1.3)] {
+            let settings = Settings {
+                theme,
+                larger_controls: larger,
+                ..Settings::default()
+            };
+            let size = Vec2::from(OPTIONS_SIZE) / zoom;
+            let mut sh = stopped_with(settings);
+            with_two_monitors(&mut sh);
+            let mut h = options_window_sized(sh, size);
+            for tab in OPTIONS_TABS {
+                h.get_by_role_and_label(Role::Tab, tab).click();
+                h.run_steps(4);
+                let case = format!("{theme:?}, larger {larger}, zoom {zoom}, {tab}");
+                if zoom == 1.0 {
+                    assert!(
+                        h.query_by_role(Role::ScrollBar).is_none(),
+                        "{case}: the tab scrolls"
+                    );
+                }
+                // Leaf items: text runs belong to their label, the scroll bar to the body.
+                let items: Vec<(String, egui::Rect)> = h
+                    .root()
+                    .children_recursive()
+                    .filter(|n| {
+                        !matches!(n.accesskit_node().role(), Role::TextRun | Role::ScrollBar)
+                    })
+                    .filter(|n| n.accesskit_node().bounding_box().is_some())
+                    .map(|n| {
+                        let a = n.accesskit_node();
+                        let name = format!(
+                            "{:?} {:?}",
+                            a.role(),
+                            a.label().or(a.value()).unwrap_or_default()
+                        );
+                        (name, n.rect())
+                    })
+                    .collect();
+                for (name, r) in &items {
+                    assert!(
+                        r.min.x >= 0.0 && r.max.x <= size.x + 0.5,
+                        "{case}: {name} at {r:?} outside the width {}",
+                        size.x
+                    );
+                }
+                // The footer is drawn over the scrolled body; compare the body among itself.
+                let footer = |n: &str| n.contains("Restore defaults") || n.contains("\"Close\"");
+                let body: Vec<_> = items.iter().filter(|(n, _)| !footer(n)).collect();
+                for (i, (a, ra)) in body.iter().enumerate() {
+                    for (b, rb) in &body[i + 1..] {
+                        let o = ra.intersect(*rb);
+                        assert!(
+                            o.width() <= 1.0 || o.height() <= 1.0,
+                            "{case}: {a} at {ra:?} overlaps {b} at {rb:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 }
@@ -887,12 +981,12 @@ fn general_tab_controls() {
     assert_text(&h, &format!("Version {}", env!("CARGO_PKG_VERSION")));
 }
 
-/// B1: both handover times are sliders in General, 1–10 s in 0.5 s steps; Restore defaults
-/// brings back 1 s and 4 s.
+/// B1: both handover times are sliders in Timing (B3), 1–10 s in 0.5 s steps; Restore
+/// defaults brings back 1 s and 4 s.
 #[test]
-fn handover_times_are_set_in_general() {
+fn handover_times_are_set_in_timing() {
     let mut sh = stopped();
-    sh.tab = Tab::General;
+    sh.tab = Tab::Timing;
     let mut h = options_window(sh);
     assert!(
         h.query_by_label("1.0 s").is_some(),
@@ -924,11 +1018,11 @@ fn handover_times_are_set_in_general() {
     assert_eq!(settings(&h).handover, app_core::HandoverSettings::default());
 }
 
-/// B2: the recenter countdown is set in General, 1–10 s in whole seconds.
+/// B2: the recenter countdown is set in Timing (B3), 1–10 s in whole seconds.
 #[test]
-fn recenter_countdown_is_set_in_general() {
+fn recenter_countdown_is_set_in_timing() {
     let mut sh = stopped();
-    sh.tab = Tab::General;
+    sh.tab = Tab::Timing;
     let mut h = options_window(sh);
     let label = "Recenter countdown";
     h.get_by_label(label).set_value_accesskit(3.0);
@@ -986,11 +1080,24 @@ fn options_controls_are_reachable_by_tab() {
         "Dark",
         "Light",
         "Larger controls",
-        "Camera takes over after a selection",
-        "Camera takes over after mouse use",
         "Show diagnostics",
         "Restore defaults",
         "Close",
+    ] {
+        assert!(order.iter().any(|l| l == want), "{want:?} not in {order:?}");
+    }
+    // B3: the timing sliders have their own tab, and only there.
+    assert!(
+        !order.iter().any(|l| l.starts_with("Camera takes over")),
+        "{order:?}"
+    );
+    h.state_mut().tab = Tab::Timing;
+    h.run_steps(4);
+    let order = tab_order(&mut h, 16);
+    for want in [
+        "Camera takes over after a selection",
+        "Camera takes over after mouse use",
+        "Recenter countdown",
     ] {
         assert!(order.iter().any(|l| l == want), "{want:?} not in {order:?}");
     }
