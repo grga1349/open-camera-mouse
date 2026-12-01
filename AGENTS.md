@@ -55,7 +55,8 @@ model that deliver a correct, verified result.
    device-only behaviour, say exactly what the user should check by hand.
 6. **Finish:** update the docs the change made stale (the active roadmap's statuses, and
    `docs/ROADMAP.md` if the user moved something there (`.agents/PLANNING.md`)), report what was verified and what wasn't, then **ask whether to commit**
-   (and separately whether to push). At each subtask checkpoint, offer a commit and push even
+   (and separately whether to push, unless the user explicitly asked to push, e.g. `hcp`).
+   At each subtask checkpoint, offer a commit and push even
    if checks failed or work is unfinished; record their actual status. A checkpoint does not
    waive the verification or release gates.
 
@@ -149,7 +150,9 @@ a delegation names the skills its subagent must read (`.agents/WORKFLOW.md`).
 
 ## Never
 
-- Commit or push without the user's yes; force-push; rewrite published history.
+- Commit or push without the user's yes (an explicit request to commit or push, e.g. `cp` or
+  `hcp`, is that yes; anything on your own initiative is asked first); force-push; rewrite
+  published history.
 - Add OpenCV (or any non-permissive licence; `deny.toml` is the policy).
 - Add a crate, a cross-layer dependency or a website package without an ADR.
 - Change a default, a hotkey or the visual direction without the user's OK.

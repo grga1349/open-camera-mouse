@@ -15,7 +15,7 @@ If there are none, the command says so and stops; it never creates them.
 |---|---|
 | `rhmo` | Read the active handoff, then its roadmap, and do the step under "Resume here": one item, by the normal workflow, in the mode the handoff records (standard orchestration unless it says main context or spike). If that step waits on the user (a decision, a device check), say so and take the next open item in plan order whose dependencies are met. Never take a blocked, deferred or dropped item, a Leftovers entry or a `docs/ROADMAP.md` item (`.agents/PLANNING.md`). If none is unblocked, ask. |
 | `h` | Rewrite the active handoff per `.agents/PLANNING.md` "Handoff" (fold older notes away after moving unique evidence into the roadmap or permanent docs) and sync roadmap statuses. No commit. |
-| `hcp` | `h`, then `cp`. |
+| `hcp` | `h`, then `cp`, then push the current branch: the command is the user's yes for this one commit and this push. No merge, tag, release or force-push. |
 | `cp` | Commit the current task's changes; the command is the user's yes for this one commit. Then ask separately whether to push. No merge, tag, release or force-push. |
 | `v` | Run the gates for what changed (Rust and/or website, scoped, one heavy command at a time) and report each result with its output summary, plus what can only be checked by hand. |
 | `r` | Review the uncommitted changes (or the branch against `main` if the tree is clean) with the `code-review` skill: correctness, regressions, missing tests, ADR-0007 boundaries and other ADRs. Report findings by severity; change nothing. Use an independent reviewer subagent (strong tier, `.agents/MODELS.md`) when the change is risky per `.agents/WORKFLOW.md` "Review" or the user asks for one, otherwise review in the main context; the main agent checks a subagent's findings before reporting, and always says which kind of review it was. |
@@ -34,5 +34,10 @@ for `v`, but the main agent reads their output and reports it.
    do not block a user-approved checkpoint, and are not waived for release.
 3. Stage the task's files by name and commit with a subject in the repo's style (`git log`;
    e.g. `v0.4.1 A2: …`) and the attribution trailer. On the default branch, ask first.
-4. Report the commit hash and ask separately whether to push. Push only on the user's yes,
-   then report the result.
+4. Report the commit hash. For `cp`, ask separately whether to push and push only on the
+   user's yes; for `hcp`, push the current branch without asking (a normal push, never to
+   the default branch without a yes). Report the push result.
+
+**Push rule:** an explicit request to push (`hcp`, or a prompt that says to push) is the
+user's yes: push without asking again. When the agent would push on its own initiative (a
+checkpoint, `cp`, after a fix), it asks first.

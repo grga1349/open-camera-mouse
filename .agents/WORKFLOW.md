@@ -145,7 +145,9 @@ continuing would widen scope. Never start the next major work item by yourself.
 Checkpoint report: what was done; decisions and findings; agents and models actually used
 (none is a valid answer); tests and verification results; review type (self or independent)
 and how findings were resolved; risks and what is unverified; the recommended next step.
-Then ask about `h`, `cp`/`hcp`; a checkpoint is never a yes to commit or push.
+Then ask about `h`, `cp`/`hcp`; a checkpoint is never a yes to commit or push. An explicit
+request to push (`hcp`, or a prompt that says so) is: push without asking again
+(`docs/COMMANDS.md` "Push rule").
 
 ## Failure and fallback
 
