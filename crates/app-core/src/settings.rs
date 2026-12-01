@@ -52,6 +52,29 @@ impl Default for DwellSettings {
     }
 }
 
+/// When the camera takes control back from the mouse (R-A2, ADR-0006 amendment 2026-12-01,
+/// v0.4.1 B1): the mouse must be still this long. Files from v0.4.0 have no `[handover]`
+/// table and load these defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HandoverSettings {
+    /// After a selection on the preview, and after a re-find that would jump the cursor
+    /// (R-P4). Default 1 s (was the 2018 4 s).
+    pub after_select_s: f32,
+    /// After the user moved the physical mouse (> 5 px). Default 4 s, the 2018
+    /// `StartOnMouseInactivityDelay`.
+    pub after_mouse_s: f32,
+}
+
+impl Default for HandoverSettings {
+    fn default() -> Self {
+        Self {
+            after_select_s: 1.0,
+            after_mouse_s: 4.0,
+        }
+    }
+}
+
 /// Every user-changeable setting. Missing fields deserialize to their defaults, so a file
 /// written before a field existed still loads.
 /// "Main monitor" choice (ADR-0014 + amendment for #14). Saved as `"primary"`, `"all"` or the
@@ -117,6 +140,7 @@ pub struct Settings {
     /// [`MainMonitor::Primary`].
     pub recenter_display: MainMonitor,
     pub dwell: DwellSettings,
+    pub handover: HandoverSettings,
     /// Camera device id from the platform adapter; `None` = system default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub camera: Option<String>,
@@ -142,6 +166,7 @@ impl Default for Settings {
             limits: ScreenLimits::default(),
             recenter_display: MainMonitor::Primary,
             dwell: DwellSettings::default(),
+            handover: HandoverSettings::default(),
             camera: None,
             mirror: true,
             loss_recovery: true,
@@ -170,6 +195,8 @@ pub mod ranges {
     pub const LIMIT_PX: RangeInclusive<u32> = 0..=1000;
     pub const DWELL_S: RangeInclusive<f32> = 0.25..=3.0;
     pub const DWELL_RADIUS_FRAC: RangeInclusive<f32> = 0.01..=0.15;
+    /// Both handover times (B1: from 1 s, upper bound proposed by the implementer).
+    pub const HANDOVER_S: RangeInclusive<f32> = 1.0..=10.0;
 }
 
 fn check_f32(
@@ -233,6 +260,17 @@ impl Settings {
             d.radius_frac,
             ranges::DWELL_RADIUS_FRAC,
         )?;
+        let h = self.handover;
+        check_f32(
+            "handover.after_select_s",
+            h.after_select_s,
+            ranges::HANDOVER_S,
+        )?;
+        check_f32(
+            "handover.after_mouse_s",
+            h.after_mouse_s,
+            ranges::HANDOVER_S,
+        )?;
         if self.camera.as_deref().is_some_and(|c| c.trim().is_empty()) {
             self.camera = None;
         }
@@ -262,6 +300,10 @@ impl Settings {
                 "limits.bottom" => s.limits.bottom = d.limits.bottom,
                 "dwell.dwell_s" => s.dwell.dwell_s = d.dwell.dwell_s,
                 "dwell.radius_frac" => s.dwell.radius_frac = d.dwell.radius_frac,
+                "handover.after_select_s" => {
+                    s.handover.after_select_s = d.handover.after_select_s;
+                }
+                "handover.after_mouse_s" => s.handover.after_mouse_s = d.handover.after_mouse_s,
                 // A field `validated` checks but this list forgot: don't loop, start over.
                 _ => return (d, reset),
             }
@@ -285,6 +327,10 @@ mod tests {
         assert!(!s.dwell.enabled);
         assert!(s.mirror);
         assert_eq!(s.theme, Theme::Carbon);
+        // v0.4.1 B1 (ADR-0006 amendment 2026-12-01): 1 s after a selection, 2018's 4 s after
+        // mouse use.
+        assert_eq!(s.handover.after_select_s, 1.0);
+        assert_eq!(s.handover.after_mouse_s, 4.0);
     }
 
     #[test]
@@ -356,6 +402,26 @@ mod tests {
                     ..Settings::default()
                 },
             ),
+            (
+                "handover.after_select_s",
+                Settings {
+                    handover: HandoverSettings {
+                        after_select_s: f32::NAN,
+                        ..HandoverSettings::default()
+                    },
+                    ..Settings::default()
+                },
+            ),
+            (
+                "handover.after_mouse_s",
+                Settings {
+                    handover: HandoverSettings {
+                        after_mouse_s: 10.5,
+                        ..HandoverSettings::default()
+                    },
+                    ..Settings::default()
+                },
+            ),
         ];
         for (field, s) in cases {
             let err = s.validated().expect_err(field);
@@ -376,6 +442,23 @@ mod tests {
         assert_eq!(with(0.25).validated().unwrap().dwell.dwell_s, 0.25);
         assert_eq!(with(0.24).validated().unwrap_err().field, "dwell.dwell_s");
         assert_eq!(*ranges::DWELL_S.end(), 3.0, "upper bound unchanged");
+    }
+
+    #[test]
+    fn handover_times_run_from_1_to_10_s() {
+        let with = |after_select_s, after_mouse_s| Settings {
+            handover: HandoverSettings {
+                after_select_s,
+                after_mouse_s,
+            },
+            ..Settings::default()
+        };
+        assert!(with(1.0, 1.0).validated().is_ok());
+        assert!(with(10.0, 10.0).validated().is_ok());
+        let e = with(0.9, 4.0).validated().unwrap_err();
+        assert_eq!(e.field, "handover.after_select_s");
+        let e = with(1.0, 10.1).validated().unwrap_err();
+        assert_eq!(e.field, "handover.after_mouse_s");
     }
 
     #[test]
@@ -430,10 +513,14 @@ mod tests {
                 dwell_s: 0.0,
                 radius_frac: 0.0,
             },
+            handover: HandoverSettings {
+                after_select_s: 0.0,
+                after_mouse_s: 99.0,
+            },
             ..Settings::default()
         };
         let (fixed, reset) = s.repaired();
-        assert_eq!(reset.len(), 9, "{reset:?}");
+        assert_eq!(reset.len(), 11, "{reset:?}");
         assert!(!fixed.link_gain, "a valid field survives a full repair");
         assert!(fixed.dwell.enabled);
     }

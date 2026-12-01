@@ -109,7 +109,7 @@ fn started() -> Shell {
     started_with(Settings::default())
 }
 
-/// Selected at the centre; still in the 4 s mouse handover.
+/// Selected at the centre; still in the 1 s selection handover.
 fn selected_with(settings: Settings) -> Shell {
     let mut sh = started_with(settings);
     sh.command(Command::SelectTarget(Point2::new(320.0, 240.0)));
@@ -120,7 +120,7 @@ fn selected_with(settings: Settings) -> Shell {
 
 fn tracking_with(settings: Settings) -> Shell {
     let mut sh = selected_with(settings);
-    hold(&mut sh, 4_000_000);
+    hold(&mut sh, 1_000_000);
     assert_eq!(sh.pointer_owner(), PointerOwner::Camera);
     sh
 }
@@ -271,7 +271,7 @@ fn status_text_per_state() {
         // Pointer sub-states.
         (
             selected_with(Settings::default()),
-            "Mouse in control · camera resumes in 4 s",
+            "Mouse in control · camera resumes in 1 s",
         ),
         (
             {
@@ -344,7 +344,10 @@ fn recenter_countdown_follows_the_injected_clock() {
 
 #[test]
 fn handover_countdown_follows_frames_and_clock() {
-    let mut sh = selected_with(Settings::default());
+    // A raised selection time (B1), so the countdown has whole seconds to show.
+    let mut settings = Settings::default();
+    settings.handover.after_select_s = 4.0;
+    let mut sh = selected_with(settings);
     hold(&mut sh, 1_500_000);
     let h = tracking_window(sh);
     assert_text(&h, "Mouse in control · camera resumes in 3 s");
@@ -865,6 +868,43 @@ fn general_tab_controls() {
     assert_text(&h, &format!("Version {}", env!("CARGO_PKG_VERSION")));
 }
 
+/// B1: both handover times are sliders in General, 1–10 s in 0.5 s steps; Restore defaults
+/// brings back 1 s and 4 s.
+#[test]
+fn handover_times_are_set_in_general() {
+    let mut sh = stopped();
+    sh.tab = Tab::General;
+    let mut h = options_window(sh);
+    assert!(
+        h.query_by_label("1.0 s").is_some(),
+        "default after a selection"
+    );
+    assert!(
+        h.query_by_label("4.0 s").is_some(),
+        "default after mouse use"
+    );
+    h.get_by_label("Camera takes over after a selection")
+        .set_value_accesskit(2.5);
+    h.run_steps(4);
+    h.get_by_label("Camera takes over after mouse use")
+        .set_value_accesskit(1.0);
+    h.run_steps(4);
+    assert_eq!(settings(&h).handover.after_select_s, 2.5);
+    assert_eq!(settings(&h).handover.after_mouse_s, 1.0);
+    // The slider stops on 0.5 s steps and at the range ends.
+    h.get_by_label("Camera takes over after a selection")
+        .set_value_accesskit(3.2);
+    h.run_steps(4);
+    assert_eq!(settings(&h).handover.after_select_s, 3.0);
+    h.get_by_label("Camera takes over after mouse use")
+        .set_value_accesskit(30.0);
+    h.run_steps(4);
+    assert_eq!(settings(&h).handover.after_mouse_s, 10.0);
+    h.get_by_label("Restore defaults").click();
+    h.run_steps(4);
+    assert_eq!(settings(&h).handover, app_core::HandoverSettings::default());
+}
+
 #[test]
 fn restore_defaults_and_close() {
     let sh = stopped_with(Settings {
@@ -899,12 +939,14 @@ fn options_controls_are_reachable_by_tab() {
     let mut sh = stopped();
     sh.tab = Tab::General;
     let mut h = options_window(sh);
-    let order = tab_order(&mut h, 14);
+    let order = tab_order(&mut h, 16);
     for want in [
         "Pointer",
         "Dark",
         "Light",
         "Larger controls",
+        "Camera takes over after a selection",
+        "Camera takes over after mouse use",
         "Show diagnostics",
         "Restore defaults",
         "Close",

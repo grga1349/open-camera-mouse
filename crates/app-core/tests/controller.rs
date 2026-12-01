@@ -7,9 +7,9 @@ use app_core::ports::{
     CameraError, CameraFrame, CaptureFormat, CaptureRequest, Desktop, PointerError, RgbFrame,
 };
 use app_core::{
-    AppState, Command, Controller, DesktopRect, DwellSettings, Effect, Event, Input, MainMonitor,
-    MarkerKind, PointerAccess, PointerOwner, RECENTER_US, STEADY_ZONE_CAM_PX, ScreenLimits,
-    Settings, Step,
+    AppState, Command, Controller, DesktopRect, DwellSettings, Effect, Event, HandoverSettings,
+    Input, MainMonitor, MarkerKind, PointerAccess, PointerOwner, RECENTER_US, STEADY_ZONE_CAM_PX,
+    ScreenLimits, Settings, Step,
 };
 use pointer_core::metrics::{self, PathSample, Scale};
 use pointer_core::steady::EDGE_TRAIL;
@@ -18,7 +18,10 @@ use tracking_core::{GrayFrame, LossReason, Point2, TrackStatus};
 const W: u32 = 640;
 const H: u32 = 480;
 const FRAME_US: u64 = 33_333;
-const HANDOVER_US: u64 = 4_000_000;
+/// Default "after a selection" takeover (B1, ADR-0006 amendment 2026-12-01; was 4 s).
+const HANDOVER_US: u64 = 1_000_000;
+/// Default "after mouse use" takeover (2018 `StartOnMouseInactivityDelay`).
+const MOUSE_HANDOVER_US: u64 = 4_000_000;
 
 /// The default gain (test drive #8/#10).
 fn gain() -> f32 {
@@ -169,11 +172,12 @@ impl Rig {
         r
     }
 
-    /// Selected at the frame centre, camera in control after the 4 s handover.
+    /// Selected at the frame centre, camera in control after the selection handover.
     fn tracking_with(settings: Settings) -> Self {
+        let select_us = (f64::from(settings.handover.after_select_s) * 1e6) as u64;
         let mut r = Self::started_with(settings);
         r.cmd(Command::SelectTarget(Point2::new(320.0, 240.0)));
-        r.hold(HANDOVER_US, 0.0, SCENE);
+        r.hold(select_us, 0.0, SCENE);
         assert_eq!(r.c.state(), AppState::Tracking);
         assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
         r
@@ -364,6 +368,94 @@ fn click_select_waits_for_a_still_mouse_then_centres_the_cursor() {
     }));
 }
 
+/// B1: after a selection the camera takes over 1 s after the mouse is still, by default.
+#[test]
+fn a_selection_hands_over_after_1_s_by_default() {
+    let mut r = Rig::started();
+    r.cmd(Command::SelectTarget(Point2::new(320.0, 240.0)));
+    assert_eq!(
+        r.c.view(r.now).handover_remaining_us,
+        Some(1_000_000),
+        "the countdown starts at 1 s"
+    );
+    r.hold(1_000_000 - 2 * FRAME_US, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
+    let s = r.hold(2 * FRAME_US, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+    assert_eq!(moves(&s).first(), Some(&CENTER));
+}
+
+fn with_handover(after_select_s: f32, after_mouse_s: f32) -> Settings {
+    Settings {
+        handover: HandoverSettings {
+            after_select_s,
+            after_mouse_s,
+        },
+        ..Settings::default()
+    }
+}
+
+/// B1: a raised "after a selection" time delays the takeover to that time.
+#[test]
+fn a_raised_selection_handover_waits_that_long() {
+    let mut r = Rig::started_with(with_handover(3.0, 4.0));
+    r.cmd(Command::SelectTarget(Point2::new(320.0, 240.0)));
+    assert_eq!(r.c.view(r.now).handover_remaining_us, Some(3_000_000));
+    r.hold(3_000_000 - 2 * FRAME_US, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
+    r.hold(2 * FRAME_US, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+}
+
+/// B1: a change applies mid-handover. Raised: the takeover waits for the new time. Lowered
+/// below the time already still: the camera takes over with the settings update itself.
+#[test]
+fn a_handover_time_change_applies_mid_handover() {
+    let mut r = Rig::started();
+    r.cmd(Command::SelectTarget(Point2::new(320.0, 240.0)));
+    r.hold(500_000, 0.0, SCENE);
+    r.c.update_settings(with_handover(2.0, 4.0), r.now).unwrap();
+    let left = r.c.view(r.now).handover_remaining_us.unwrap();
+    assert!((1_400_000..=1_500_000).contains(&left), "{left}");
+    r.hold(1_000_000, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover, "1.5 s < 2 s");
+    r.hold(600_000, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+
+    // The mouse grabbed, still for 2 s of the 4 s; lowered to 1 s → takeover at once.
+    let cmd = r.frame(0.0, 0.0, SCENE).pointer_target().unwrap();
+    r.input(Input::PointerObserved(Some(Point2::new(
+        cmd.x + 40.0,
+        cmd.y,
+    ))));
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
+    r.hold(2_000_000, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
+    let s = r.c.update_settings(with_handover(2.0, 1.0), r.now).unwrap();
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+    assert!(s.events.contains(&Event::PointerChanged {
+        from: PointerOwner::Handover,
+        to: PointerOwner::Camera
+    }));
+    assert_eq!(s.pointer_target(), Some(CENTER));
+}
+
+/// B1: after mouse use the camera waits the "after mouse use" time, set down to 1 s here.
+#[test]
+fn the_mouse_use_handover_follows_its_own_setting() {
+    let mut r = Rig::tracking_with(with_handover(3.0, 1.0));
+    let cmd = r.frame(0.0, 0.0, SCENE).pointer_target().unwrap();
+    r.input(Input::PointerObserved(Some(Point2::new(
+        cmd.x + 40.0,
+        cmd.y,
+    ))));
+    assert_eq!(r.c.view(r.now).handover_remaining_us, Some(1_000_000));
+    r.hold(1_000_000 - 2 * FRAME_US, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
+    r.hold(2 * FRAME_US, 0.0, SCENE);
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
+}
+
 /// The runtime's order (task 0008 D7): observe the cursor, then the frame, every frame. An
 /// observation taken just before the takeover deadline must not cancel the takeover by being
 /// compared with the takeover's own move (found by the D7 runtime test).
@@ -433,17 +525,17 @@ fn moving_the_mouse_takes_control_and_stillness_gives_it_back() {
     let s = r.frame(2.0, 0.0, SCENE);
     assert!(moves(&s).is_empty(), "the mouse has control");
 
-    // Movement after 1 s restarts the 4 s timer.
+    // Movement after 1 s restarts the 4 s "after mouse use" timer (not the 1 s one).
     r.hold(1_000_000, 0.0, SCENE);
     r.input(Input::PointerObserved(Some(Point2::new(
         grabbed.x + 1.0,
         grabbed.y,
     ))));
     let moved_at = r.now;
-    let s = r.hold(HANDOVER_US - 100_000, 0.0, SCENE);
+    let s = r.hold(MOUSE_HANDOVER_US - 100_000, 0.0, SCENE);
     assert!(moves(&s).is_empty());
     assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
-    r.now = moved_at + HANDOVER_US;
+    r.now = moved_at + MOUSE_HANDOVER_US;
     let s = r.input(Input::Tick);
     assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
     assert_eq!(s.pointer_target(), Some(CENTER));
@@ -709,8 +801,11 @@ fn recovery_beyond_the_jump_bound_goes_through_handover() {
     );
     assert!(moves(&s).is_empty(), "R-P4: no jump on re-acquisition");
     assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
-    // Then the normal takeover: still mouse for 4 s → cursor to centre.
-    let s = r.hold(HANDOVER_US, 40.0, SCENE);
+    // Then the selection takeover (B1): still mouse for 1 s → cursor to centre.
+    let s = r.hold(HANDOVER_US - 2 * FRAME_US, 40.0, SCENE);
+    assert!(moves(&s).is_empty());
+    assert_eq!(r.c.pointer_owner(), PointerOwner::Handover);
+    let s = r.hold(2 * FRAME_US, 40.0, SCENE);
     assert_eq!(moves(&s).first(), Some(&CENTER));
     assert_eq!(r.c.pointer_owner(), PointerOwner::Camera);
 }
@@ -1243,7 +1338,7 @@ fn a_dwell_click_lands_on_the_cursor_and_keeps_the_camera_in_control() {
 fn dwell_never_fires_in_handover_or_when_lost() {
     let mut r = Rig::tracking_with(with_dwell());
     r.hold(800_000, 0.0, SCENE);
-    // The user grabs the mouse: handover, for 3 s (< 4 s inactivity).
+    // The user grabs the mouse: handover, for 3 s (< 4 s "after mouse use").
     let cmd = r.c.view(r.now);
     assert_eq!(cmd.pointer, PointerOwner::Camera);
     r.input(Input::PointerObserved(Some(Point2::new(100.0, 100.0))));

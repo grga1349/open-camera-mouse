@@ -30,7 +30,7 @@ Download the file for your system from the
 
 ## Use
 
-Press **Start** and click a point on your face in the preview; after 4 s of a still mouse the
+Press **Start** and click a point on your face in the preview; after 1 s of a still mouse the
 camera moves the pointer. **Recenter** (F12) counts down 5 s and takes the point in the
 middle of the preview as the new target. **Options** has speed, smoothing, dwell click,
 camera and screen settings. More in the manual: [Getting started](https://grga1349.github.io/open-camera-mouse/manual/getting-started/),

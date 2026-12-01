@@ -55,10 +55,10 @@ terminal.
 | 1 | Launch without pointer permission | Window opens Stopped; no crash |
 | 2 | Start (button or F10 / F11) | Camera light on, colour preview, "Select a target"; Options → Camera shows 640×480 |
 | 3 | Click a spot on the face | Marker ring; handover countdown; cursor not moved yet |
-| 4 | Keep the mouse still 4 s (no permission) | "Permission needed"; cursor doesn't move; tracking continues |
+| 4 | Keep the mouse still 1 s (no permission) | "Permission needed"; cursor doesn't move; tracking continues |
 | 5 | Open settings from the card, grant the permission | Settings open at the right pane; within ~3 s the camera takes the cursor, no restart |
 | 6 | Head right / left / up / down | Cursor follows the same direction, smooth, still at rest |
-| 7 | Move the physical mouse | Mouse takes over at once; 4 s still → camera takes over at the Main monitor's centre |
+| 7 | Move the physical mouse | Mouse takes over at once; 4 s still (Options → General, "after mouse use") → camera takes over at the Main monitor's centre |
 | 8 | F12 with another app focused | Recenter circle + 5-4-3-2-1; at 0 tracks the frame centre |
 | 9 | Start/pause key with another app focused | Pauses (cursor to centre); again → resumes through the recenter |
 | 10 | Laptop keyboard: do the F-keys need `Fn`? | Note which; the window's key chips match what works |

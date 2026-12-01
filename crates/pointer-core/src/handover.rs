@@ -6,22 +6,20 @@ use tracking_core::Point2;
 
 use crate::DesktopRect;
 
-/// Handover thresholds. Defaults are the 2018 values (ADR-0006).
+/// Handover threshold. The default is the 2018 value (ADR-0006). How long the mouse must be
+/// still before the camera takes over is a user setting (v0.4.1 B1), passed to
+/// [`InactivityTimer::expired`] and [`InactivityTimer::remaining_us`] on each check.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HandoverParams {
     /// The physical mouse takes control when the OS cursor is farther than this from the last
     /// position the camera commanded (2018 move-stop: 5 px).
     pub move_threshold_px: f32,
-    /// The camera takes control back after the mouse has been still this long (2018
-    /// `StartOnMouseInactivityDelay`: 4 s).
-    pub inactivity_us: u64,
 }
 
 impl Default for HandoverParams {
     fn default() -> Self {
         Self {
             move_threshold_px: 5.0,
-            inactivity_us: 4_000_000,
         }
     }
 }
@@ -37,40 +35,41 @@ pub fn mouse_moved_away(commanded: Point2, observed: Point2, params: &HandoverPa
 }
 
 /// Inactivity timer for giving control back to the camera: any cursor movement restarts it
-/// (2018 `m.a 0x060001fd`).
+/// (2018 `m.a 0x060001fd`). It keeps the time the mouse last moved, not a deadline, so
+/// a duration changed mid-handover applies at once (B1: the duration is a live setting).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InactivityTimer {
     last: Option<Point2>,
-    deadline_us: u64,
+    since_us: u64,
 }
 
 impl InactivityTimer {
     /// Starts the timer at `now_us`.
-    pub fn start(now_us: u64, params: &HandoverParams) -> Self {
+    pub fn start(now_us: u64) -> Self {
         Self {
             last: None,
-            deadline_us: now_us.saturating_add(params.inactivity_us),
+            since_us: now_us,
         }
     }
 
     /// Records an OS cursor observation. Movement since the previous one restarts the timer.
-    pub fn observe(&mut self, position: Point2, now_us: u64, params: &HandoverParams) {
+    pub fn observe(&mut self, position: Point2, now_us: u64) {
         if self.last.is_some_and(|last| last != position) {
-            self.deadline_us = now_us.saturating_add(params.inactivity_us);
+            self.since_us = now_us;
         }
         self.last = Some(position);
     }
 
-    pub fn deadline_us(&self) -> u64 {
-        self.deadline_us
+    /// Has the mouse been still for `inactivity_us`?
+    pub fn expired(&self, now_us: u64, inactivity_us: u64) -> bool {
+        now_us >= self.since_us.saturating_add(inactivity_us)
     }
 
-    pub fn expired(&self, now_us: u64) -> bool {
-        now_us >= self.deadline_us
-    }
-
-    pub fn remaining_us(&self, now_us: u64) -> u64 {
-        self.deadline_us.saturating_sub(now_us)
+    /// Time left until [`expired`](Self::expired) with `inactivity_us`.
+    pub fn remaining_us(&self, now_us: u64, inactivity_us: u64) -> u64 {
+        self.since_us
+            .saturating_add(inactivity_us)
+            .saturating_sub(now_us)
     }
 }
 
@@ -96,8 +95,8 @@ mod tests {
 
     const P: HandoverParams = HandoverParams {
         move_threshold_px: 5.0,
-        inactivity_us: 4_000_000,
     };
+    const STILL_US: u64 = 4_000_000;
 
     #[test]
     fn move_stop_threshold_is_strictly_greater_than_5px() {
@@ -110,24 +109,37 @@ mod tests {
     }
 
     #[test]
-    fn inactivity_expires_after_4s_without_movement() {
-        let mut t = InactivityTimer::start(1_000, &P);
+    fn inactivity_expires_after_the_duration_without_movement() {
+        let mut t = InactivityTimer::start(1_000);
         let p = Point2::new(10.0, 10.0);
-        t.observe(p, 2_000_000, &P);
-        t.observe(p, 3_000_000, &P);
-        assert!(!t.expired(4_000_999));
-        assert_eq!(t.remaining_us(4_000_000), 1_000);
-        assert!(t.expired(4_001_000));
+        t.observe(p, 2_000_000);
+        t.observe(p, 3_000_000);
+        assert!(!t.expired(4_000_999, STILL_US));
+        assert_eq!(t.remaining_us(4_000_000, STILL_US), 1_000);
+        assert!(t.expired(4_001_000, STILL_US));
     }
 
     #[test]
     fn any_movement_restarts_inactivity() {
-        let mut t = InactivityTimer::start(0, &P);
-        t.observe(Point2::new(10.0, 10.0), 1_000_000, &P);
-        t.observe(Point2::new(11.0, 10.0), 3_000_000, &P);
-        assert!(!t.expired(4_000_000));
-        assert_eq!(t.deadline_us(), 7_000_000);
-        assert!(t.expired(7_000_000));
+        let mut t = InactivityTimer::start(0);
+        t.observe(Point2::new(10.0, 10.0), 1_000_000);
+        t.observe(Point2::new(11.0, 10.0), 3_000_000);
+        assert!(!t.expired(4_000_000, STILL_US));
+        assert_eq!(t.remaining_us(4_000_000, STILL_US), 3_000_000);
+        assert!(t.expired(7_000_000, STILL_US));
+    }
+
+    #[test]
+    fn a_changed_duration_counts_from_the_last_movement() {
+        let mut t = InactivityTimer::start(0);
+        t.observe(Point2::new(10.0, 10.0), 0);
+        t.observe(Point2::new(12.0, 10.0), 2_000_000);
+        // Shortened mid-way: due 1 s after the last movement, already past.
+        assert!(t.expired(3_500_000, 1_000_000));
+        assert_eq!(t.remaining_us(3_500_000, 1_000_000), 0);
+        // Lengthened: due 10 s after the last movement.
+        assert!(!t.expired(3_500_000, 10_000_000));
+        assert_eq!(t.remaining_us(3_500_000, 10_000_000), 8_500_000);
     }
 
     #[test]

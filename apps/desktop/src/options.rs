@@ -372,11 +372,32 @@ fn general(ui: &mut Ui, s: &mut Settings, facts: &Facts<'_>) {
         help(ui, line);
     }
     space(ui);
-    field_label(ui, "Mouse takeover");
-    help(
+    // B1 (ADR-0006 amendment 2026-12-01): both handover times, 1–10 s in 0.5 s steps.
+    let h = &mut s.handover;
+    slider_row(
         ui,
-        "Moving the physical mouse gives it control. The camera takes over again after the \
-         mouse is still for 4 s.",
+        "Camera takes over after a selection",
+        &mut h.after_select_s,
+        ranges::HANDOVER_S,
+        0.5,
+        |v| format!("{v:.1} s"),
+        Some(
+            "After you click your face in the preview, or when the target is found again far \
+             from the pointer, the camera takes over once the mouse is still this long.",
+        ),
+    );
+    space(ui);
+    slider_row(
+        ui,
+        "Camera takes over after mouse use",
+        &mut h.after_mouse_s,
+        ranges::HANDOVER_S,
+        0.5,
+        |v| format!("{v:.1} s"),
+        Some(
+            "Moving the physical mouse gives it control. The camera takes over again once the \
+             mouse is still this long.",
+        ),
     );
     space(ui);
     switch(

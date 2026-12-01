@@ -12,15 +12,18 @@
 //! # Control handover (R-A2, 2018 §2.7)
 //!
 //! - Selecting a target by clicking the preview leaves the mouse in control
-//!   ([`PointerOwner::Handover`]). Once the mouse has been still for 4 s the camera takes
-//!   over: the current head position is mapped to the desktop centre and the cursor moves
-//!   there (2018 `AutoCenterScheme 0`).
+//!   ([`PointerOwner::Handover`]). Once the mouse has been still for the "after a selection"
+//!   time (setting, default 1 s; 2018: 4 s) the camera takes over: the current head position
+//!   is mapped to the home point and the cursor moves there (2018 `AutoCenterScheme 0`).
 //! - The end of a recenter takes over at once, the same way (2018 forced start).
 //! - While the camera is in control, an OS cursor more than 5 px from the last commanded
-//!   position means the user grabbed the mouse: back to `Handover`.
+//!   position means the user grabbed the mouse: back to `Handover`, and the camera takes
+//!   over after the "after mouse use" time (setting, default 4 s, 2018).
 //! - A loss releases control ([`PointerOwner::Mouse`]). With "Find the target again" on, a
 //!   re-acquisition gives control back at once only if the cursor would move at most the
-//!   R-P4 bound; otherwise it goes through `Handover`.
+//!   R-P4 bound; otherwise it goes through `Handover` with the "after a selection" time.
+//!
+//! Both times are read from the settings on every check, so a change applies mid-handover.
 //!
 //! # Pointer pipeline (task 0008 D1)
 //!
@@ -264,7 +267,24 @@ pub struct View {
 enum Control {
     Camera,
     /// `None`: no automatic takeover.
-    Mouse(Option<InactivityTimer>),
+    Mouse(Option<Takeover>),
+}
+
+/// Why the mouse has control, which picks the handover time (B1, ADR-0006 amendment
+/// 2026-12-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HandoverCause {
+    /// A selection on the preview, or a re-find that would jump the cursor (R-P4).
+    Selection,
+    /// The user moved the physical mouse.
+    MouseUse,
+}
+
+/// A pending automatic camera takeover.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Takeover {
+    timer: InactivityTimer,
+    cause: HandoverCause,
 }
 
 /// The controller. Owns the tracker (ADR-0011) and the pointer mapping state.
@@ -337,6 +357,16 @@ fn limits(settings: &Settings) -> Limits {
         top: l.top as f32,
         bottom: l.bottom as f32,
     }
+}
+
+/// The handover time in effect for `cause`, from the settings.
+fn handover_us(settings: &Settings, cause: HandoverCause) -> u64 {
+    let h = settings.handover;
+    let s = match cause {
+        HandoverCause::Selection => h.after_select_s,
+        HandoverCause::MouseUse => h.after_mouse_s,
+    };
+    (f64::from(s) * 1e6).round() as u64
 }
 
 fn dwell_params(settings: &Settings) -> DwellParams {
@@ -611,7 +641,10 @@ impl Controller {
             _ => None,
         };
         let handover_remaining_us = match (self.pointer_owner(), self.control) {
-            (PointerOwner::Handover, Control::Mouse(Some(t))) => Some(t.remaining_us(now_us)),
+            (PointerOwner::Handover, Control::Mouse(Some(t))) => Some(
+                t.timer
+                    .remaining_us(now_us, handover_us(&self.settings, t.cause)),
+            ),
             _ => None,
         };
         let dwell_progress = (self.settings.dwell.enabled
@@ -736,14 +769,17 @@ impl Controller {
                 if let Some(c) = self.last_commanded
                     && mouse_moved_away(c, p, &self.handover)
                 {
-                    let mut t = InactivityTimer::start(now_us, &self.handover);
-                    t.observe(p, now_us, &self.handover);
-                    self.control = Control::Mouse(Some(t));
+                    let mut timer = InactivityTimer::start(now_us);
+                    timer.observe(p, now_us);
+                    self.control = Control::Mouse(Some(Takeover {
+                        timer,
+                        cause: HandoverCause::MouseUse,
+                    }));
                     self.last_commanded = None;
                     self.dwell.reset();
                 }
             }
-            Control::Mouse(Some(t)) => t.observe(p, now_us, &self.handover),
+            Control::Mouse(Some(t)) => t.timer.observe(p, now_us),
             Control::Mouse(None) => {}
         }
     }
@@ -824,11 +860,14 @@ impl Controller {
                 });
                 // The user just used the mouse to click: the camera takes over once it is
                 // still (R-A2), not immediately.
-                let mut t = InactivityTimer::start(now_us, &self.handover);
+                let mut timer = InactivityTimer::start(now_us);
                 if let Some(o) = self.last_observed {
-                    t.observe(o, now_us, &self.handover);
+                    timer.observe(o, now_us);
                 }
-                self.control = Control::Mouse(Some(t));
+                self.control = Control::Mouse(Some(Takeover {
+                    timer,
+                    cause: HandoverCause::Selection,
+                }));
                 self.last_commanded = None;
                 step.events.push(Event::TargetSelected { at: p });
                 self.set_state(AppState::Tracking, step);
@@ -893,11 +932,14 @@ impl Controller {
             self.dwell.reset();
             self.move_pointer(target, step);
         } else {
-            let mut t = InactivityTimer::start(now_us, &self.handover);
+            let mut timer = InactivityTimer::start(now_us);
             if let Some(o) = cursor {
-                t.observe(o, now_us, &self.handover);
+                timer.observe(o, now_us);
             }
-            self.control = Control::Mouse(Some(t));
+            self.control = Control::Mouse(Some(Takeover {
+                timer,
+                cause: HandoverCause::Selection,
+            }));
         }
     }
 
@@ -910,7 +952,8 @@ impl Controller {
             step.append(s);
         }
         if let Control::Mouse(Some(t)) = self.control
-            && t.expired(now_us)
+            && t.timer
+                .expired(now_us, handover_us(&self.settings, t.cause))
             && self.state == AppState::Tracking
             && let Some(track) = self.track
         {

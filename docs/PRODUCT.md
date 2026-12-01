@@ -38,7 +38,7 @@ recenter.
 | Loss | Lost target hands control back to the mouse; "Find the target again" re-detects it automatically | re-detection on (since v0.4.1; saved settings keep their value) |
 | Pointer | Absolute mapping with per-axis gain 1–60, 1€ smoothing, automatic steady zone (0.2 camera px), screen limits with offset drift | gain 20 / 20 linked, smoothing 0.20 |
 | Main monitor | Where recenter and pause put the cursor; every display stays reachable | OS primary |
-| Handover | Moving the physical mouse takes over at once; the camera takes back over after 4 s still | on |
+| Handover | Moving the physical mouse takes over at once; the camera takes back over once the mouse is still: "after a selection" (also a far re-find) and "after mouse use", 1–10 s each (ADR-0006 amendment 2026-12-01) | 1 s after a selection, 4 s after mouse use |
 | Dwell click | Clicks where the cursor is after holding still for the dwell time; held still, clicks again every dwell time; moving away starts over (one setting, ADR-0006 amendment 2026-11-25) | off; 1 s dwell, radius 0.05 of the screen |
 | Hotkeys | Start/pause **F10 on macOS** (macOS reserves F11), **F11** on Windows/Linux; **F12** recenter. Global where the OS allows, always in the window | fixed |
 | Settings | Saved on change (TOML, schema-versioned); bad values reset per field with a notice | — |

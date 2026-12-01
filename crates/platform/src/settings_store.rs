@@ -337,6 +337,8 @@ mod tests {
         expected.dwell.enabled = true;
         expected.dwell.dwell_s = 1.5;
         expected.limits.right = 40;
+        expected.handover.after_select_s = 2.5;
+        expected.handover.after_mouse_s = 1.0;
         assert_eq!(s.save(&expected).unwrap(), Saved::Written);
         let text = fs::read_to_string(s.path()).unwrap();
         assert!(text.starts_with("schema_version = 1\n"), "{text}");
@@ -385,6 +387,31 @@ mod tests {
         assert!(!loaded.settings.loss_recovery);
         write(&s, "schema_version = 1\ntheme = \"paper\"\n");
         assert!(s.load().settings.loss_recovery);
+    }
+
+    /// v0.4.1 B1: a v0.4.0 file has no `[handover]` table and loads the new defaults (1 s
+    /// after a selection, 4 s after mouse use) without a notice; an out-of-range value is
+    /// reset to its default.
+    #[test]
+    fn a_v040_file_loads_the_handover_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(&dir);
+        write(
+            &s,
+            "schema_version = 1\ntheme = \"paper\"\n[dwell]\nenabled = true\n",
+        );
+        let loaded = s.load();
+        assert_eq!(loaded.notice, None);
+        assert_eq!(loaded.settings.handover.after_select_s, 1.0);
+        assert_eq!(loaded.settings.handover.after_mouse_s, 4.0);
+        write(
+            &s,
+            "schema_version = 1\n[handover]\nafter_select_s = 30.0\nafter_mouse_s = 2.0\n",
+        );
+        let loaded = s.load();
+        assert!(loaded.notice.is_some());
+        assert_eq!(loaded.settings.handover.after_select_s, 1.0);
+        assert_eq!(loaded.settings.handover.after_mouse_s, 2.0);
     }
 
     #[test]

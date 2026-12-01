@@ -245,14 +245,15 @@ impl Rig {
         self.engine.apply(EngineCmd::Input(Input::Command(c)));
     }
 
-    /// Started, centre selected, and the 4 s handover over: the camera has the pointer.
+    /// Started, centre selected, and the 1 s selection handover over: the camera has the
+    /// pointer.
     fn tracking(access: PointerAccess, settings: Settings) -> Self {
         let mut r = Self::new(access, settings);
         r.command(Command::ToggleStart);
         r.pump();
         assert_eq!(r.state(), AppState::NoTarget);
         r.command(Command::SelectTarget(Point2::new(320.0, 240.0)));
-        r.pump_for(4_100_000);
+        r.pump_for(1_100_000);
         assert_eq!(r.state(), AppState::Tracking);
         r
     }
@@ -805,7 +806,7 @@ fn wait_for(what: &str, done: impl Fn() -> bool) {
 #[test]
 fn the_engine_thread_moves_the_pointer_with_no_ui_pass() {
     let clock = Clock::manual(1_000_000);
-    // Simulated time runs ≈ 16× real time, so the 4 s handover takes ≈ 250 ms.
+    // Simulated time runs ≈ 16× real time, so the 1 s handover takes ≈ 60 ms.
     let ticking = Arc::new(AtomicBool::new(true));
     let ticker = {
         let (clock, ticking) = (clock.clone(), ticking.clone());
