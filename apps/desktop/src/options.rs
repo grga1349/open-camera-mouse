@@ -387,14 +387,14 @@ fn timing(ui: &mut Ui, s: &mut Settings) {
         ),
     );
     space(ui);
-    // B2 (ADR-0006 amendment 2026-12-01): 1–10 s in whole seconds, so the badge counts N…1.
+    // B2 (ADR-0006 amendment 2026-12-01): 1–10 s in 0.5 s steps; the badge rounds up.
     slider_row(
         ui,
         "Recenter countdown",
         &mut s.recenter_countdown_s,
         ranges::RECENTER_COUNTDOWN_S,
-        1.0,
-        |v| format!("{v:.0} s"),
+        0.5,
+        |v| format!("{v:.1} s"),
         Some(
             "Recenter shows a circle in the preview for this long; then the point inside it \
              becomes the target.",

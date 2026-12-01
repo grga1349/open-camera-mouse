@@ -33,7 +33,7 @@ recenter.
 | Area | Behaviour | Default |
 |---|---|---|
 | Camera | Colour preview, mirrored; capture 640×480 @ 30 fps (nearest the device offers) | first camera, mirror on |
-| Target | Click a point in the preview; recenter picks the frame centre after a countdown, 1–10 s in whole seconds (ADR-0006 amendment 2026-12-01) | 1 s countdown |
+| Target | Click a point in the preview; recenter picks the frame centre after a countdown, 1–10 s in 0.5 s steps (ADR-0006 amendment 2026-12-01) | 1 s countdown |
 | Tracker | Pyramidal Lucas–Kanade, 2018 preset plus an anchored appearance gate (ADR-0011, ADR-0018) | — |
 | Loss | Lost target hands control back to the mouse; "Find the target again" re-detects it automatically | re-detection on (since v0.4.1; saved settings keep their value) |
 | Pointer | Absolute mapping with per-axis gain 1–60, 1€ smoothing, automatic steady zone (0.2 camera px), screen limits with offset drift | gain 20 / 20 linked, smoothing 0.20 |

@@ -632,6 +632,26 @@ fn a_raised_recenter_countdown_counts_down_from_that_many_seconds() {
     );
 }
 
+/// B2 (0.5 s steps, user 2026-12-01): a 2.5 s countdown shows 3-2-1 (the badge rounds up)
+/// and finishes at 2.5 s.
+#[test]
+fn a_half_second_recenter_countdown_rounds_up_in_the_badge() {
+    let mut r = Rig::started_with(with_recenter(2.5));
+    let t0 = r.now;
+    r.cmd(Command::Recenter);
+    let rc = r.c.view(t0).recenter.unwrap();
+    assert_eq!((rc.remaining_us, rc.seconds()), (2_500_000, 3));
+    assert_eq!(r.c.view(t0 + 500_000).recenter.unwrap().seconds(), 2);
+    assert_eq!(r.c.view(t0 + 1_500_000).recenter.unwrap().seconds(), 1);
+    r.now = t0 + 2_499_999;
+    assert!(state_changes(&r.input(Input::Tick)).is_empty());
+    r.now = t0 + 2_500_000;
+    assert_eq!(
+        state_changes(&r.input(Input::Tick)),
+        vec![(AppState::Recentering, AppState::Tracking)]
+    );
+}
+
 /// B2: the countdown counts from its start, so a change mid-countdown moves the end; a
 /// lowered time already passed finishes the recenter at once.
 #[test]

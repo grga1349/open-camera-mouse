@@ -143,7 +143,7 @@ pub struct Settings {
     pub handover: HandoverSettings,
     /// Recenter countdown (R-A3, ADR-0006 amendment 2026-12-01, v0.4.1 B2): the circle shows
     /// this long, then the point inside it becomes the target. Default 1 s (2018 and v0.4.0:
-    /// 5 s); the slider moves in whole seconds so the badge counts N…1.
+    /// 5 s); the slider moves in 0.5 s steps and the badge rounds up (2.5 s shows 3-2-1).
     pub recenter_countdown_s: f32,
     /// Camera device id from the platform adapter; `None` = system default.
     #[serde(skip_serializing_if = "Option::is_none")]

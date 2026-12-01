@@ -985,7 +985,11 @@ fn general_tab_controls() {
 /// defaults brings back 1 s and 4 s.
 #[test]
 fn handover_times_are_set_in_timing() {
-    let mut sh = stopped();
+    // Not the 1 s default countdown, so "1.0 s" names only the handover readout.
+    let mut sh = stopped_with(Settings {
+        recenter_countdown_s: 2.0,
+        ..Settings::default()
+    });
     sh.tab = Tab::Timing;
     let mut h = options_window(sh);
     assert!(
@@ -1018,7 +1022,8 @@ fn handover_times_are_set_in_timing() {
     assert_eq!(settings(&h).handover, app_core::HandoverSettings::default());
 }
 
-/// B2: the recenter countdown is set in Timing (B3), 1–10 s in whole seconds.
+/// B2: the recenter countdown is set in Timing (B3), 1–10 s in 0.5 s steps (user,
+/// 2026-12-01).
 #[test]
 fn recenter_countdown_is_set_in_timing() {
     let mut sh = stopped();
@@ -1028,10 +1033,13 @@ fn recenter_countdown_is_set_in_timing() {
     h.get_by_label(label).set_value_accesskit(3.0);
     h.run_steps(4);
     assert_eq!(settings(&h).recenter_countdown_s, 3.0);
-    assert!(h.query_by_label("3 s").is_some(), "shown in whole seconds");
+    assert!(
+        h.query_by_label("3.0 s").is_some(),
+        "shown with one decimal"
+    );
     h.get_by_label(label).set_value_accesskit(4.4);
     h.run_steps(4);
-    assert_eq!(settings(&h).recenter_countdown_s, 4.0, "whole-second steps");
+    assert_eq!(settings(&h).recenter_countdown_s, 4.5, "0.5 s steps");
     h.get_by_label(label).set_value_accesskit(30.0);
     h.run_steps(4);
     assert_eq!(settings(&h).recenter_countdown_s, 10.0);

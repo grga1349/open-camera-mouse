@@ -75,7 +75,7 @@ body { background: var(--lab-bg); color: var(--lab-fg); font: 13px/1.4 -apple-sy
   box-shadow: 0 18px 50px rgba(0,0,0,.55); display: flex; flex-direction: column; position: relative;
 }
 #trackWin { width: 560px; height: 620px; }
-#optWin   { width: 400px; height: 620px; }
+#optWin   { width: 460px; height: 620px; }
 .win :focus { outline: none; }
 .win :focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .titlebar { display:flex; align-items:center; height:30px; padding:0 12px; background:var(--surface-2); border-bottom:var(--border-w) solid var(--line); color:var(--muted); font-size:12px; user-select:none; flex:none; }
@@ -166,7 +166,7 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
 .limits label { display:flex; flex-direction:column; gap:3px; font-size:.85em; color:var(--muted); }
 .readout { font-family:var(--mono); background:var(--surface-2); border:var(--border-w) solid var(--line); border-radius:var(--radius-sm); padding:8px 10px; color:var(--muted); }
 .keys { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; align-items:center; }
-.closed { display:flex; align-items:center; justify-content:center; width:400px; height:620px; border:1px dashed var(--lab-line); border-radius:12px; color:var(--lab-muted); }
+.closed { display:flex; align-items:center; justify-content:center; width:460px; height:620px; border:1px dashed var(--lab-line); border-radius:12px; color:var(--lab-muted); }
 
 .ui.reduce *, .ui.reduce *::after { animation:none !important; transition:none !important; }
 @media (prefers-reduced-motion: reduce) { .ui *, .ui *::after { animation:none !important; transition:none !important; } }
@@ -267,7 +267,7 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
     <div class="winlabel">Tracking window · fixed 560 × 620</div>
   </div>
 
-  <!-- ═════════ Options window: fixed 400 × 620 ═════════ -->
+  <!-- ═════════ Options window: fixed 460 × 620 (v0.4.1 B3: six tabs, no tab scrolls) ═════════ -->
   <div id="optSlot">
     <div class="win" id="optWin" role="dialog" aria-label="Options">
       <div class="titlebar" aria-hidden="true"><div class="lights"><i></i><i class="off"></i><i class="off"></i></div><div class="t">Options</div><div class="r"></div></div>
@@ -275,6 +275,8 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
         <button class="tab" role="tab" id="t-pointer" aria-controls="p-pointer" aria-selected="true">Pointer</button>
         <button class="tab" role="tab" id="t-click" aria-controls="p-click" aria-selected="false" tabindex="-1">Clicking</button>
         <button class="tab" role="tab" id="t-camera" aria-controls="p-camera" aria-selected="false" tabindex="-1">Camera</button>
+        <button class="tab" role="tab" id="t-screen" aria-controls="p-screen" aria-selected="false" tabindex="-1">Screen</button>
+        <button class="tab" role="tab" id="t-timing" aria-controls="p-timing" aria-selected="false" tabindex="-1">Timing</button>
         <button class="tab" role="tab" id="t-general" aria-controls="p-general" aria-selected="false" tabindex="-1">General</button>
       </div>
       <div class="panels">
@@ -293,16 +295,6 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
             <div class="lbl"><label for="sm">Smoothing</label><span class="val" id="smV"></span></div>
             <input class="rng" id="sm" type="range" min="0" max="0.95" step="0.01" value="0.05">
             <div class="help">Higher is steadier but slower to follow. <span class="def">Default 0.05</span></div>
-          </div>
-          <div class="field" role="group" aria-labelledby="limLbl">
-            <div class="lbl"><span id="limLbl">Screen limits</span><span class="val">px</span></div>
-            <div class="limits">
-              <label>Left<input class="num" type="number" value="0" min="0"></label>
-              <label>Right<input class="num" type="number" value="0" min="0"></label>
-              <label>Top<input class="num" type="number" value="0" min="0"></label>
-              <label>Bottom<input class="num" type="number" value="0" min="0"></label>
-            </div>
-            <div class="help">Keep the pointer this far from each screen edge. <span class="def">Default 0</span></div>
           </div>
         </div>
 
@@ -323,6 +315,28 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
           <label class="switch"><span class="txt"><b>Find the target again</b><small>If tracking is lost, look for the selected point and continue by itself. Off: click your face again or recenter.</small></span><span class="st" id="recS">OFF</span><button role="switch" aria-checked="false" id="rec" aria-label="Find the target again"></button></label>
         </div>
 
+        <div class="panel" role="tabpanel" id="p-screen" aria-labelledby="t-screen">
+          <div class="field" role="group" aria-labelledby="limLbl">
+            <div class="lbl"><span id="limLbl">Screen limits</span><span class="val">px</span></div>
+            <div class="limits">
+              <label>Left<input class="num" type="number" value="0" min="0"></label>
+              <label>Right<input class="num" type="number" value="0" min="0"></label>
+              <label>Top<input class="num" type="number" value="0" min="0"></label>
+              <label>Bottom<input class="num" type="number" value="0" min="0"></label>
+            </div>
+            <div class="help">Keep the pointer this far from each screen edge. <span class="def">Default 0</span></div>
+          </div>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-timing" aria-labelledby="t-timing">
+          <div class="field"><div class="lbl"><label for="ha">Camera takes over after a selection</label><span class="val" id="haV"></span></div><input class="rng" id="ha" type="range" min="1" max="10" step="0.5" value="1">
+            <div class="help">After you click your face in the preview, or when the target is found again far from the pointer, the camera takes over once the mouse is still this long.</div></div>
+          <div class="field"><div class="lbl"><label for="hm">Camera takes over after mouse use</label><span class="val" id="hmV"></span></div><input class="rng" id="hm" type="range" min="1" max="10" step="0.5" value="4">
+            <div class="help">Moving the physical mouse gives it control. The camera takes over again once the mouse is still this long.</div></div>
+          <div class="field"><div class="lbl"><label for="rc">Recenter countdown</label><span class="val" id="rcV"></span></div><input class="rng" id="rc" type="range" min="1" max="10" step="0.5" value="1">
+            <div class="help">Recenter shows a circle in the preview for this long; then the point inside it becomes the target.</div></div>
+        </div>
+
         <div class="panel" role="tabpanel" id="p-general" aria-labelledby="t-general">
           <div class="field" role="radiogroup" aria-labelledby="themeLbl">
             <div class="lbl"><span id="themeLbl">Appearance</span></div>
@@ -335,10 +349,6 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
             <div class="lbl"><span>Keyboard</span></div>
             <div class="keys"><kbd>F11</kbd><span>Start / pause</span><kbd>F12</kbd><span>Recenter</span></div>
           </div>
-          <div class="field">
-            <div class="lbl"><span>Mouse takeover</span></div>
-            <div class="help">Moving the physical mouse gives it control. The camera takes over again after the mouse is still for <b>4 s</b>.</div>
-          </div>
           <label class="switch"><span class="txt"><b>Show diagnostics</b><small>Frame rate, tracker score and timing on the preview</small></span><span class="st" id="dgS">OFF</span><button role="switch" aria-checked="false" id="dg" aria-label="Show diagnostics"></button></label>
         </div>
       </div>
@@ -347,7 +357,7 @@ input[type=range].rng::-moz-range-thumb { width:14px; height:14px; border-radius
         <button class="btn primary" id="closeOpt">Close</button>
       </div>
     </div>
-    <div class="winlabel">Options window · fixed 400 × 620 · changes apply immediately</div>
+    <div class="winlabel">Options window · fixed 460 × 620 · changes apply immediately</div>
   </div>
 </div>
 
@@ -419,8 +429,7 @@ for (const [id, s] of Object.entries(STATES)) {
 }
 
 let recovery = false; // "Find the target again" (loss recovery), off by default
-let state = 'tracking', autoTimer = null, countTimer = null, markShape = 'circle', countN = 3, recStart = 0;
-const RECENTER_SECONDS = 5;   // 5-4-3-2-1, as in 2018 (user decision, R-A3)
+let state = 'tracking', autoTimer = null, countTimer = null, markShape = 'circle', countN = 3, recStart = 0, recLen = 1000;
 const CENTER = { x: 320, y: 240 }, PICK_DASH = [5, 4];   // recenter circle = pick circle
 let target = { dx: 0, dy: 12 }, frozenPos = null, hover = null, diag = false;
 
@@ -462,10 +471,11 @@ function setState(id) {
   $('recenterBtn').disabled = !['no-target','tracking','held-motion','held-edge','searching','lost','lost-noauto','handover','paused'].includes(id);
 
   if (id === 'recentering') {
-    // Guided recenter: 5-4-3-2-1 with a white circle at the frame centre; at 0 the point inside it becomes the target.
-    countN = RECENTER_SECONDS; recStart = performance.now();
-    const upd = () => { $('stTitle').textContent = `Recentering · ${countN}`; const b = $('countBadge'); b.hidden = false; b.textContent = `Recentering in ${countN}`; };
-    upd(); countTimer = setInterval(() => { if (--countN > 0) upd(); else finishRecenter(); }, 1000);
+    // Guided recenter: the "Recenter countdown" setting (Options → Timing, 1 s by default, 0.5 s steps) with a white
+    // circle at the frame centre; the badge shows the whole seconds left, rounded up; at 0 the point inside it becomes the target.
+    const len = recLen = +$('rc').value * 1000; recStart = performance.now();
+    const upd = () => { countN = Math.max(1, Math.ceil((len - (performance.now() - recStart)) / 1000)); $('stTitle').textContent = `Recentering · ${countN}`; const b = $('countBadge'); b.hidden = false; b.textContent = `Recentering in ${countN}`; };
+    upd(); countTimer = setInterval(() => { if (performance.now() - recStart >= len) finishRecenter(); else upd(); }, 100);
   }
   if (s.countdown) {
     let n = s.countdown; const upd = () => $('stTitle').textContent = `${s.title} · camera resumes in ${n} s`;
@@ -552,8 +562,8 @@ for (const b of themeBtns) {
 }
 
 /* Settings widgets */
-const DEFAULTS = { gx:6, gy:6, sm:0.05, dt:1, rf:2, rad:5 };
-const fmts = { gx:x=>x.toFixed(1), gy:x=>x.toFixed(1), sm:x=>x.toFixed(2), dt:x=>x.toFixed(1)+' s', rf:x=>x.toFixed(1)+' s', rad:x=>x+' %' };
+const DEFAULTS = { gx:6, gy:6, sm:0.05, dt:1, rf:2, rad:5, ha:1, hm:4, rc:1 };
+const fmts = { gx:x=>x.toFixed(1), gy:x=>x.toFixed(1), sm:x=>x.toFixed(2), dt:x=>x.toFixed(1)+' s', rf:x=>x.toFixed(1)+' s', rad:x=>x+' %', ha:x=>x.toFixed(1)+' s', hm:x=>x.toFixed(1)+' s', rc:x=>x.toFixed(1)+' s' };
 let linked = true;
 function paintRange(id) {
   const r = $(id), p = (r.value - r.min) / (r.max - r.min) * 100;
@@ -630,7 +640,7 @@ function faceCenter(t) {
   const sway = { x: 320 + 70 * Math.sin(t * 0.55), y: 225 + 16 * Math.sin(t * 0.83) };
   if (state !== 'recentering') return sway;
   // Simulated user lines the nose tip up with the centre circle during the countdown.
-  const k = Math.min(1, (performance.now() - recStart) / 1800), e = k * k * (3 - 2 * k);
+  const k = Math.min(1, (performance.now() - recStart) / (0.8 * recLen)), e = k * k * (3 - 2 * k);
   const goal = { x: CENTER.x, y: CENTER.y - 12 };       // nose tip is 12 px below face centre
   return { x: sway.x + (goal.x - sway.x) * e, y: sway.y + (goal.y - sway.y) * e };
 }
